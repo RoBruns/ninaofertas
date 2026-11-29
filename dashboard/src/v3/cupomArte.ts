@@ -235,7 +235,8 @@ export function templateAPartirDaMensagem(
   for (const [valor, token] of ordenados) {
     texto = texto.replace(new RegExp(escaparRegExp(valor), "gi"), token);
   }
-  return texto;
+  // Link de outro grupo (meli.la, shopee…) vira {link} para o da loja do dono.
+  return texto.replace(/https?:\/\/[^\s<>]+/gi, "{link}");
 }
 
 export function montarLegendaCupom(params: {
@@ -253,9 +254,15 @@ export function montarLegendaCupom(params: {
     params.valorMinimo && params.valorMinimo > 0
       ? `R$ ${params.valorMinimo.toFixed(0)}`
       : "";
-  const bruto = params.template.trim()
+  const base = params.template.trim()
     ? params.template
     : PADRAO_CUPOM_INICIAL.templateMensagem;
+  const bruto = linkLimpo
+    ? base.replace(/https?:\/\/[^\s<>]+/gi, "{link}")
+    : base
+        .split("\n")
+        .filter((linha) => !/https?:\/\/\S+/i.test(linha))
+        .join("\n");
 
   const linhas = bruto.split("\n");
   const renderizadas = linhas

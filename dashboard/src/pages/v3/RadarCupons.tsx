@@ -267,7 +267,8 @@ export function RadarCupons() {
 
   function abrirDisparo(c: Coupon) {
     const key = lojaKey(c.store)
-    const linkInicial = padrao.linksPorLoja?.[key] || c.url || ''
+    // c.url pode ser o meli.la de outro afiliado. Só entra o link salvo da loja.
+    const linkInicial = padrao.linksPorLoja?.[key] || ''
     setCupomDisparo(c)
     setAbaEditor('mensagem')
     setLinkCupom(linkInicial)
@@ -528,13 +529,17 @@ export function RadarCupons() {
 
             {abaEditor === 'mensagem' ? (
               <div className="form-grid">
-                <Field label="Link para testar o cupom (seu afiliado)">
+                <Field label="Link da sua loja (seu afiliado)">
                   <input
                     value={linkCupom}
                     onChange={(e) => setLinkCupom(e.target.value)}
-                    placeholder="https://www.mercadolivre.com.br/cupons"
+                    placeholder="https://meli.la/seu-link"
                   />
                 </Field>
+                <p className="muted tiny">
+                  Este endereço substitui qualquer link que veio do grupo. Sem ele, o envio não
+                  leva o link de outro afiliado.
+                </p>
                 <Field label="Modelo da mensagem">
                   <textarea
                     rows={5}

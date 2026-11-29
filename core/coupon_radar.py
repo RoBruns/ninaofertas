@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -11,6 +12,26 @@ from sqlalchemy.orm import Session
 
 from core.coupon_store import normalizar_loja
 from core.models import CouponRadar
+
+_URL = re.compile(r"https?://[^\s<>]+", re.IGNORECASE)
+
+
+def aplicar_link_do_dono(mensagem: str, link: str | None) -> str:
+    """Troca todo URL da legenda pelo link da loja do dono.
+
+    O meli.la/shopee da mensagem de origem é afiliado de outro grupo.
+    Sem link do dono, essas linhas saem — não republica o link alheio.
+    """
+    destino = (link or "").strip()
+    linhas: list[str] = []
+    for linha in (mensagem or "").split("\n"):
+        if _URL.search(linha):
+            if not destino:
+                continue
+            linha = _URL.sub(destino, linha)
+        linhas.append(linha.rstrip())
+    texto = re.sub(r"\n{3,}", "\n\n", "\n".join(linhas))
+    return texto.strip()
 
 
 def registrar_cupom(

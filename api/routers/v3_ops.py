@@ -39,6 +39,7 @@ from api.schemas.v3_ops import (
     VipUpdate,
 )
 from core import relogio
+from core.coupon_radar import aplicar_link_do_dono
 from core.coupon_store import normalizar_loja
 from core.crypto import decrypt
 from core.feed_collect import coletar_fonte, ensure_feed_sources
@@ -502,6 +503,14 @@ def dispatch_coupon(
     if payload.link:
         row.url = payload.link.strip()[:500]
         row.updated_at = relogio.agora_banco()
+    texto = aplicar_link_do_dono(payload.message, payload.link)
+    if not texto:
+        return CouponDispatchResponse(
+            ok=False,
+            enviados=0,
+            total=0,
+            erro="Informe o link da sua loja. O link do grupo de origem não é enviado.",
+        )
 
     grupos = session.scalars(
         select(Group).where(
@@ -531,7 +540,7 @@ def dispatch_coupon(
             instancia=phone.evolution_instance,
             token=token,
             destino=group.whatsapp_id,
-            texto=payload.message,
+            texto=texto,
             imagem_b64=payload.image_base64,
         )
         if ok:
