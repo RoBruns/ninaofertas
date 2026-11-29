@@ -31,6 +31,7 @@ import {
   limparValidadePublica,
   montarLegendaCupom,
   renderizarArteCupomPng,
+  templateAPartirDaMensagem,
   type PadraoCupomClient,
 } from '../../v3/cupomArte'
 
@@ -90,6 +91,23 @@ function minNumber(value: string | number | null | undefined): number {
   return Number.isFinite(n) ? n : 0
 }
 
+function gravarPadraoLocal(next: PadraoCupomClient): string {
+  const gravar = (valor: PadraoCupomClient) => {
+    localStorage.setItem(PADRAO_KEY, JSON.stringify(valor))
+  }
+  try {
+    gravar(next)
+    return 'Padrão salvo. Os próximos envios usam este texto e esta arte.'
+  } catch {
+    try {
+      gravar({ ...next, fundoDataUrl: '' })
+      return 'Texto salvo. A imagem de fundo é grande demais para o navegador guardar.'
+    } catch {
+      return 'Não consegui gravar o padrão neste navegador.'
+    }
+  }
+}
+
 export function RadarCupons() {
   const { showToast } = useToast()
   const qc = useQueryClient()
@@ -106,8 +124,6 @@ export function RadarCupons() {
   const [cupomDisparo, setCupomDisparo] = useState<Coupon | null>(null)
   const [abaEditor, setAbaEditor] = useState<'mensagem' | 'arte'>('mensagem')
   const [linkCupom, setLinkCupom] = useState('')
-  const [mensagemTexto, setMensagemTexto] = useState('')
-  const [mensagemEditadaManual, setMensagemEditadaManual] = useState(false)
   const [artePreview, setArtePreview] = useState('')
   const [destinosSel, setDestinosSel] = useState<string[]>([])
   const [padraoSalvoMsg, setPadraoSalvoMsg] = useState<string | null>(null)
@@ -174,23 +190,39 @@ export function RadarCupons() {
   })
 
   const disparar = useMutation({
-    mutationFn: () => {
-      if (!cupomDisparo) throw new Error('Sem cupom')
+    mutationFn: async (vars: {
+      couponId: string
+      code: string
+      groupIds: string[]
+      message: string
+      link: string
+      loja: string
+      valorMinimo: number
+      validade: string
+      padrao: PadraoCupomClient
+    }) => {
+      const image = await renderizarArteCupomPng({
+        codigo: vars.code,
+        loja: vars.loja,
+        arroba: '@ninaofertas',
+        valorMinimo: vars.valorMinimo,
+        validade: vars.validade,
+        link: vars.link,
+        padrao: vars.padrao,
+      })
       return v3api.post<{ ok: boolean; enviados: number; total: number; erro?: string }>(
-        `/api/v3/coupons/${cupomDisparo.id}/dispatch`,
+        `/api/v3/coupons/${vars.couponId}/dispatch`,
         {
-          group_ids: destinosSel,
-          message: mensagemTexto.trim(),
-          image_base64: artePreview || null,
-          link: linkCupom.trim() || null,
+          group_ids: vars.groupIds,
+          message: vars.message,
+          image_base64: image || null,
+          link: vars.link || null,
         },
       )
     },
-    onSuccess: (d) => {
+    onSuccess: (d, vars) => {
       if (d.ok) {
-        setAviso(
-          `Cupom ${cupomDisparo?.code} enviado com arte para ${d.enviados}/${d.total} grupo(s)!`,
-        )
+        setAviso(`Cupom ${vars.code} enviado com arte para ${d.enviados}/${d.total} grupo(s)!`)
         setCupomDisparo(null)
         showToast('Cupom disparado.', 'success')
       } else {
@@ -210,29 +242,28 @@ export function RadarCupons() {
       arroba: '@ninaofertas',
       valorMinimo: minNumber(cupomDisparo.min_value),
       validade: cupomDisparo.validity || '',
+      link: linkCupom,
       padrao,
     }).then((dataUrl) => {
-      if (ativo) setArtePreview(dataUrl)
+      if (ativo && dataUrl) setArtePreview(dataUrl)
     })
     return () => {
       ativo = false
     }
-  }, [cupomDisparo, padrao])
+  }, [cupomDisparo, padrao, linkCupom])
 
-  useEffect(() => {
-    if (!cupomDisparo || mensagemEditadaManual) return
-    setMensagemTexto(
-      montarLegendaCupom({
-        template: padrao.templateMensagem,
-        codigo: cupomDisparo.code,
-        loja: lojaKey(cupomDisparo.store),
-        link: linkCupom,
-        arroba: '@ninaofertas',
-        valorMinimo: minNumber(cupomDisparo.min_value),
-        validade: cupomDisparo.validity || undefined,
-      }),
-    )
-  }, [cupomDisparo, padrao.templateMensagem, linkCupom, mensagemEditadaManual])
+  const legendaEnvio = useMemo(() => {
+    if (!cupomDisparo) return ''
+    return montarLegendaCupom({
+      template: padrao.templateMensagem,
+      codigo: cupomDisparo.code,
+      loja: lojaKey(cupomDisparo.store),
+      link: linkCupom,
+      arroba: '@ninaofertas',
+      valorMinimo: minNumber(cupomDisparo.min_value),
+      validade: cupomDisparo.validity || undefined,
+    })
+  }, [cupomDisparo, padrao.templateMensagem, linkCupom])
 
   function abrirDisparo(c: Coupon) {
     const key = lojaKey(c.store)
@@ -240,20 +271,37 @@ export function RadarCupons() {
     setCupomDisparo(c)
     setAbaEditor('mensagem')
     setLinkCupom(linkInicial)
-    setMensagemEditadaManual(false)
     setPadraoSalvoMsg(null)
-    setMensagemTexto(
-      montarLegendaCupom({
-        template: padrao.templateMensagem,
-        codigo: c.code,
-        loja: key,
-        link: linkInicial,
-        arroba: '@ninaofertas',
-        valorMinimo: minNumber(c.min_value),
-        validade: c.validity || undefined,
-      }),
-    )
     setDestinosSel(gruposDestino.map((g) => g.id))
+  }
+
+  function enviarCupom() {
+    if (!cupomDisparo) return
+    const key = lojaKey(cupomDisparo.store)
+    const message = montarLegendaCupom({
+      template: padrao.templateMensagem,
+      codigo: cupomDisparo.code,
+      loja: key,
+      link: linkCupom,
+      arroba: '@ninaofertas',
+      valorMinimo: minNumber(cupomDisparo.min_value),
+      validade: cupomDisparo.validity || undefined,
+    })
+    if (!message.trim()) {
+      showToast('Escreva o texto da mensagem.', 'error')
+      return
+    }
+    disparar.mutate({
+      couponId: cupomDisparo.id,
+      code: cupomDisparo.code,
+      groupIds: destinosSel,
+      message,
+      link: linkCupom.trim(),
+      loja: key,
+      valorMinimo: minNumber(cupomDisparo.min_value),
+      validade: cupomDisparo.validity || '',
+      padrao,
+    })
   }
 
   function handleUploadFundo(e: ChangeEvent<HTMLInputElement>) {
@@ -274,21 +322,30 @@ export function RadarCupons() {
   }
 
   function salvarMeuPadrao() {
+    const template = cupomDisparo
+      ? templateAPartirDaMensagem(padrao.templateMensagem, {
+          codigo: cupomDisparo.code,
+          loja: lojaKey(cupomDisparo.store),
+          link: linkCupom,
+          arroba: '@ninaofertas',
+          valorMinimo: minNumber(cupomDisparo.min_value),
+          validade: cupomDisparo.validity || undefined,
+        })
+      : padrao.templateMensagem
     const next: PadraoCupomClient = {
       ...padrao,
+      templateMensagem: template,
       linksPorLoja: cupomDisparo
         ? { ...padrao.linksPorLoja, [lojaKey(cupomDisparo.store)]: linkCupom.trim() }
         : padrao.linksPorLoja,
     }
     setPadrao(next)
-    localStorage.setItem(PADRAO_KEY, JSON.stringify(next))
-    setPadraoSalvoMsg('Padrão de arte e mensagem salvo para os próximos cupons.')
+    setPadraoSalvoMsg(gravarPadraoLocal(next))
   }
 
   function restaurarPadrao() {
     const inicial = { ...PADRAO_CUPOM_INICIAL, linksPorLoja: {} }
     setPadrao(inicial)
-    setMensagemEditadaManual(false)
     setPadraoSalvoMsg('Padrão restaurado (clique em Salvar para fixar).')
   }
 
@@ -478,34 +535,22 @@ export function RadarCupons() {
                     placeholder="https://www.mercadolivre.com.br/cupons"
                   />
                 </Field>
-                <Field
-                  label={
-                    mensagemEditadaManual
-                      ? 'Mensagem (editada — voltar ao template)'
-                      : 'Mensagem enviada no WhatsApp'
-                  }
-                >
-                  {mensagemEditadaManual ? (
-                    <button
-                      type="button"
-                      className="button ghost"
-                      onClick={() => setMensagemEditadaManual(false)}
-                    >
-                      Voltar ao template
-                    </button>
-                  ) : null}
+                <Field label="Modelo da mensagem">
                   <textarea
                     rows={5}
-                    value={mensagemTexto}
-                    onChange={(e) => {
-                      setMensagemTexto(e.target.value)
-                      setMensagemEditadaManual(true)
-                    }}
+                    value={padrao.templateMensagem}
+                    onChange={(e) =>
+                      setPadrao((p) => ({ ...p, templateMensagem: e.target.value }))
+                    }
                     className="font-mono"
                   />
-                  <p className="muted tiny">
-                    Variáveis: {'{loja}'}, {'{codigo}'}, {'{link}'}, {'{arroba}'}.
-                  </p>
+                </Field>
+                <p className="muted tiny">
+                  Variáveis: {'{loja}'}, {'{codigo}'}, {'{link}'}, {'{arroba}'}, {'{minimo}'},{' '}
+                  {'{validade}'}. Salvar grava este texto para os próximos cupons.
+                </p>
+                <Field label="Texto que sai no WhatsApp">
+                  <pre className="radar-legenda-preview">{legendaEnvio}</pre>
                 </Field>
               </div>
             ) : (
@@ -573,10 +618,9 @@ export function RadarCupons() {
                   <textarea
                     rows={4}
                     value={padrao.templateMensagem}
-                    onChange={(e) => {
+                    onChange={(e) =>
                       setPadrao((p) => ({ ...p, templateMensagem: e.target.value }))
-                      setMensagemEditadaManual(false)
-                    }}
+                    }
                     className="font-mono"
                   />
                 </Field>
@@ -653,8 +697,8 @@ export function RadarCupons() {
               <button
                 type="button"
                 className="button primary"
-                disabled={disparar.isPending || destinosSel.length === 0}
-                onClick={() => disparar.mutate()}
+                disabled={disparar.isPending || destinosSel.length === 0 || !legendaEnvio.trim()}
+                onClick={enviarCupom}
               >
                 <Send size={16} />
                 {disparar.isPending ? 'Enviando…' : 'Enviar nos grupos'}

@@ -172,6 +172,72 @@ export function limparValidadePublica(validade: string): string {
   return v;
 }
 
+export function preencherVariaveisCupom(
+  texto: string,
+  params: {
+    codigo: string;
+    loja: string;
+    link: string;
+    arroba: string;
+    valorMinimo?: number;
+    validade?: string;
+  },
+): string {
+  const est = ESTILOS_LOJA[params.loja] || ESTILOS_LOJA.outra;
+  const linkLimpo = (params.link || "").trim();
+  const valLimpa = limparValidadePublica(params.validade || "");
+  const minimoTxt =
+    params.valorMinimo && params.valorMinimo > 0
+      ? `R$ ${params.valorMinimo.toFixed(0)}`
+      : "";
+  return texto
+    .replace(/\{loja\}/gi, est.nome)
+    .replace(/\{codigo\}/gi, (params.codigo || "").toUpperCase())
+    .replace(/\{link\}/gi, linkLimpo)
+    .replace(/\{arroba\}/gi, (params.arroba || "").trim())
+    .replace(/\{minimo\}/gi, minimoTxt)
+    .replace(/\{validade\}/gi, valLimpa);
+}
+
+function escaparRegExp(valor: string): string {
+  return valor.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function templateAPartirDaMensagem(
+  mensagem: string,
+  params: {
+    codigo: string;
+    loja: string;
+    link: string;
+    arroba: string;
+    valorMinimo?: number;
+    validade?: string;
+  },
+): string {
+  const est = ESTILOS_LOJA[params.loja] || ESTILOS_LOJA.outra;
+  const minimo =
+    params.valorMinimo && params.valorMinimo > 0
+      ? `R$ ${params.valorMinimo.toFixed(0)}`
+      : "";
+  const validade = limparValidadePublica(params.validade || "");
+  const pares: Array<[string, string]> = [
+    [(params.link || "").trim(), "{link}"],
+    [(params.codigo || "").trim().toUpperCase(), "{codigo}"],
+    [est.nome, "{loja}"],
+    [(params.arroba || "").trim(), "{arroba}"],
+    [minimo, "{minimo}"],
+    [validade, "{validade}"],
+  ];
+  const ordenados = pares
+    .filter(([valor, token]) => valor.length >= 3 && valor !== token)
+    .sort((a, b) => b[0].length - a[0].length);
+  let texto = mensagem;
+  for (const [valor, token] of ordenados) {
+    texto = texto.replace(new RegExp(escaparRegExp(valor), "gi"), token);
+  }
+  return texto;
+}
+
 export function montarLegendaCupom(params: {
   template: string;
   codigo: string;
@@ -181,28 +247,24 @@ export function montarLegendaCupom(params: {
   valorMinimo?: number;
   validade?: string;
 }): string {
-  const est = ESTILOS_LOJA[params.loja] || ESTILOS_LOJA.outra;
   const linkLimpo = (params.link || "").trim();
   const valLimpa = limparValidadePublica(params.validade || "");
   const minimoTxt =
     params.valorMinimo && params.valorMinimo > 0
       ? `R$ ${params.valorMinimo.toFixed(0)}`
       : "";
+  const bruto = params.template.trim()
+    ? params.template
+    : PADRAO_CUPOM_INICIAL.templateMensagem;
 
-  const linhas = (params.template || PADRAO_CUPOM_INICIAL.templateMensagem).split("\n");
+  const linhas = bruto.split("\n");
   const renderizadas = linhas
     .map((linha) => {
       if (linha.includes("{link}") && !linkLimpo) return null;
-      if (linha.includes("{arroba}") && !params.arroba.trim()) return null;
+      if (linha.includes("{arroba}") && !(params.arroba || "").trim()) return null;
       if (linha.includes("{minimo}") && !minimoTxt) return null;
       if (linha.includes("{validade}") && !valLimpa) return null;
-      return linha
-        .replace(/\{loja\}/gi, est.nome)
-        .replace(/\{codigo\}/gi, params.codigo.toUpperCase())
-        .replace(/\{link\}/gi, linkLimpo)
-        .replace(/\{arroba\}/gi, params.arroba.trim())
-        .replace(/\{minimo\}/gi, minimoTxt)
-        .replace(/\{validade\}/gi, valLimpa);
+      return preencherVariaveisCupom(linha, params);
     })
     .filter((l): l is string => l !== null);
 
@@ -216,6 +278,7 @@ export async function renderizarArteCupomPng(params: {
   logoProjetoDataUrl?: string;
   valorMinimo?: number;
   validade?: string;
+  link?: string;
   padrao: PadraoCupomClient;
 }): Promise<string> {
   const canvas = document.createElement("canvas");
@@ -311,8 +374,19 @@ export async function renderizarArteCupomPng(params: {
     ctx.stroke();
   }
 
+  const variaveis = {
+    codigo: params.codigo,
+    loja: params.loja,
+    link: params.link || "",
+    arroba: params.arroba,
+    valorMinimo: params.valorMinimo,
+    validade: params.validade,
+  };
+
   // 4. Pill do titulo (ex: CUPOM NOVO)
-  const tituloTexto = (padrao.titulo || "CUPOM NOVO").toUpperCase();
+  const tituloTexto = (
+    preencherVariaveisCupom(padrao.titulo, variaveis).trim() || "CUPOM NOVO"
+  ).toUpperCase();
   ctx.font = "800 30px system-ui, -apple-system, 'Segoe UI', sans-serif";
   const pillW = Math.min(720, Math.max(280, ctx.measureText(tituloTexto).width + 76));
   const pillX = (1080 - pillW) / 2;
@@ -329,7 +403,9 @@ export async function renderizarArteCupomPng(params: {
   ctx.fillText(tituloTexto, 540, pillY + 32);
 
   // 5. Subtitulo limpo
-  const subTexto = padrao.subtitulo || "Aplique no carrinho antes de acabar";
+  const subTexto =
+    preencherVariaveisCupom(padrao.subtitulo, variaveis).trim() ||
+    "Aplique no carrinho antes de acabar";
   ctx.fillStyle = isDark ? "#A1A9B8" : "#4B5563";
   ctx.font = "600 32px system-ui, -apple-system, 'Segoe UI', sans-serif";
   ctx.fillText(subTexto.slice(0, 56), 540, pillY + 114);
@@ -354,7 +430,9 @@ export async function renderizarArteCupomPng(params: {
   ctx.fillText(codigo, 540, boxY + 99);
 
   // 7. Chamada inferior
-  const chamadaTxt = padrao.chamada || "Teste agora no link da mensagem";
+  const chamadaTxt =
+    preencherVariaveisCupom(padrao.chamada, variaveis).trim() ||
+    "Teste agora no link da mensagem";
   ctx.fillStyle = isDark ? "#E5E7EB" : "#1F2937";
   ctx.font = "700 34px system-ui, -apple-system, 'Segoe UI', sans-serif";
   ctx.fillText(chamadaTxt.slice(0, 54), 540, boxY + 258);

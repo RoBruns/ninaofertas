@@ -845,6 +845,11 @@
   border-radius: 8px; font-size: 0.8rem; cursor: pointer;
 }
 .radar-destinos label:hover { background: var(--surface-2); }
+.radar-legenda-preview {
+  margin: 0; white-space: pre-wrap; border: 1px solid var(--line); border-radius: 10px;
+  padding: 0.75rem 0.85rem; background: var(--surface-2); font-size: 0.85rem; line-height: 1.45;
+  font-family: inherit;
+}
 .radar-send-row { display: flex; gap: 0.5rem; }
 .radar-send-row .button.primary { flex: 1; }
 .ok-text { margin: 0; color: #15803d; font-size: 0.8rem; font-weight: 600; }
