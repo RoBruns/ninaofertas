@@ -918,6 +918,12 @@ def test_mensagem_eh_cupom_espelho_por_titulo_e_pagina() -> None:
         "Cupom de Desconto 2026",
         "Cupons Diários | Shopee",
     ) == "Cupom de Desconto 2026"
+    # Anúncio de geladeira + página "Cupom de Desconto": o espelho não deve
+    # montar produto com foto do item e link de cupom (produto_com_link_cupom).
+    assert pagina_de_cupom("Cupom de Desconto 2026")
+    assert not mensagem_eh_cupom_espelho(
+        "Geladeira IM7S Frost Free: refrigeração eficiente para sua cozinha! 🧊✨"
+    )
 
 
 def test_oferta_espelho_cupom_envia_sem_de_por(monkeypatch) -> None:

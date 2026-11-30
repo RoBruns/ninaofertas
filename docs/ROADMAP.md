@@ -1,5 +1,13 @@
 # Roadmap de implementação
 
+## Espelho: não envia produto com link de cupom — branch `fix/espelho-produto-link-cupom` — 2026-11-30
+
+Quando o anúncio fala de um item (ex.: geladeira) e o short link abre landing
+de cupom (`Cupom de Desconto 2026`), o espelho deixava título/foto do produto
+com o clique no cupom. Agora marca `skipped`/`produto_com_link_cupom`. Cupom
+cujo título também é de cupom continua saindo. Conferir na carta do bot se
+há "RESGATE" ou Instagram fixos — isso é template, não extração.
+
 ## Nina V3 — dashboard operacional (branch `nina-v3`) — 2026-11-27
 
 Branch isolada (Railway não publica). Shell editorial, Home de decisões,

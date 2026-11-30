@@ -405,6 +405,21 @@ def processar_pendentes() -> int:
                     logger.info(f"[espelho] adiando {item.id}: {motivo}")
                     continue
 
+                # Landing de cupom com título de produto (ex.: geladeira + link
+                # "Cupom de Desconto") engana: a foto é do item, o clique abre cupom.
+                pagina = titulo_pagina_visto(link_nicho.url)
+                if (
+                    pagina
+                    and filters.pagina_de_cupom(pagina)
+                    and not filters.mensagem_eh_cupom_espelho(titulo)
+                ):
+                    logger.info(
+                        f"[espelho] anúncio de produto com link de cupom; não envia {item.id}"
+                    )
+                    _marcar(item, "skipped", "produto_com_link_cupom")
+                    processados += 1
+                    continue
+
                 listen = session.get(Phone, item.listen_phone_id)
                 imagem: str | None = None
                 foto_resolvida = False
@@ -437,7 +452,6 @@ def processar_pendentes() -> int:
                         imagem = achada
 
                 garantir_foto()
-                pagina = titulo_pagina_visto(link_nicho.url)
                 if pagina and filters.titulo_de_vitrine(pagina):
                     logger.info(
                         "[espelho] título da página é da vitrine; mantendo o nome do anúncio"
