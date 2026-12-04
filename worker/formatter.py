@@ -69,11 +69,48 @@ def montar_mensagem(oferta: OfertaCapturada) -> str:
     return _mensagem_curta(oferta, template)
 
 
-def _de_por(oferta: OfertaCapturada) -> str:
-    """"De ~R$ 115~ por *R$ 92*"; sem preço antigo maior, só "Por *R$ 92*"."""
+def _rotulo_parcela(oferta: OfertaCapturada) -> str | None:
+    if not oferta.parcelas or not oferta.valor_parcela:
+        return None
+    return f"{oferta.parcelas}x de R$ {_preco_fmt(oferta.valor_parcela)}"
+
+
+def _parcela_e_o_preco(oferta: OfertaCapturada) -> bool:
+    """True quando a origem não trouxe à vista — a linha mostra só o parcelamento."""
+    return bool(oferta.preco_so_parcela and _rotulo_parcela(oferta))
+
+
+def _preco_para_template(oferta: OfertaCapturada) -> str:
+    """Valor de {preco}. Parcela sozinha não leva outro 'R$' na frente."""
     if not oferta.preco or oferta.preco <= 0:
         return ""
+    if _parcela_e_o_preco(oferta):
+        return _rotulo_parcela(oferta) or ""
+    base = _preco_fmt(oferta.preco)
+    rotulo = _rotulo_parcela(oferta)
+    if rotulo:
+        return f"{base} ou {rotulo}"
+    return base
+
+
+def _por_markdown(oferta: OfertaCapturada) -> str:
+    if _parcela_e_o_preco(oferta):
+        return f"*{_rotulo_parcela(oferta)}*"
     por = f"*R$ {_preco_fmt(oferta.preco)}*"
+    rotulo = _rotulo_parcela(oferta)
+    if rotulo:
+        return f"{por} ou *{rotulo}*"
+    return por
+
+
+def _de_por(oferta: OfertaCapturada) -> str:
+    """"De ~R$ 115~ por *R$ 92*"; sem preço antigo maior, só "Por *R$ 92*".
+
+    Parcela ("12x de R$ 50") não vira "por R$ 50".
+    """
+    if not oferta.preco or oferta.preco <= 0:
+        return ""
+    por = _por_markdown(oferta)
     anterior = oferta.preco_anterior
     if anterior and anterior - oferta.preco >= 0.01:
         return f"De ~R$ {_preco_fmt(anterior)}~ por {por}"
@@ -106,10 +143,11 @@ def _mensagem_curta(oferta: OfertaCapturada, template: str) -> str:
     cupom_campo = codigo
     if not cupom_campo and (oferta.beneficio or "").lower() == "cupom_origem":
         cupom_campo = "código no checkout"
+    parcela_so = _parcela_e_o_preco(oferta)
     valores = {
         # "*" e "~" no nome quebrariam o negrito do WhatsApp.
         "nome": (oferta.nome or "").replace("*", "").replace("~", "").strip(),
-        "preco": _preco_fmt(oferta.preco) if oferta.preco and oferta.preco > 0 else "",
+        "preco": _preco_para_template(oferta),
         "de_por": _de_por(oferta),
         "cupom": cupom_campo or "",
         "loja": oferta.loja or "",
@@ -118,6 +156,9 @@ def _mensagem_curta(oferta: OfertaCapturada, template: str) -> str:
     }
     linhas = []
     for linha in template.split("\n"):
+        # "R$ {preco}" + "12x de R$ 50" viraria "R$ 12x de R$ 50".
+        if parcela_so:
+            linha = re.sub(r"R\$\s*(?=\{preco\})", "", linha)
         campos = _CAMPO.findall(linha)
         if any(campo in valores and not valores[campo] for campo in campos):
             continue
@@ -131,9 +172,12 @@ def _mensagem_legada(oferta: OfertaCapturada, template: str) -> str:
         return _mensagem_cupom_legada(oferta)
     preco_anterior = oferta.preco_anterior if oferta.preco_anterior else oferta.preco
     desconto = oferta.desconto if oferta.desconto is not None else 0
+    preco_txt = _preco_para_template(oferta)
+    if _parcela_e_o_preco(oferta):
+        template = re.sub(r"R\$\s*\{preco\}", "{preco}", template)
     corpo = template.format(
         nome=_escape_template_field(oferta.nome),
-        preco=_preco_fmt(oferta.preco),
+        preco=preco_txt,
         preco_anterior=_preco_fmt(preco_anterior),
         desconto=round(desconto, 1),
         loja=_escape_template_field(oferta.loja or ""),

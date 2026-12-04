@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timezone
+from typing import NamedTuple
 from unicodedata import combining, normalize
 
 from core.platforms.base import OfertaCapturada
@@ -768,6 +769,21 @@ _PRECO_DE_RE = re.compile(
 _PRECO_POR_RE = re.compile(
     rf"(?i)\bpor(?:\s+[A-Za-zÀ-ÿ]{{1,20}}){{0,3}}\s*(?:R\$\s*|:\s*(?:R\$\s*)?){_NUM_PRECO}",
 )
+# "De 800$" / "por 50R$" — cifra depois do número, comum nos grupos de origem.
+_PRECO_DE_SUFIXO_RE = re.compile(
+    rf"(?i)\bde\s*:?\s*{_NUM_PRECO}\s*(?:R\$|\$)",
+)
+_PRECO_POR_SUFIXO_RE = re.compile(
+    rf"(?i)\bpor(?:\s+[A-Za-zÀ-ÿ]{{1,20}}){{0,3}}\s*:?\s*{_NUM_PRECO}\s*(?:R\$|\$)",
+)
+# "12x de R$ 50", "12x 50R$", "12 x $50". Não é "12x 50ml" nem "10x20x30".
+_PARCELA_RE = re.compile(
+    rf"(?i)(?<![\d.,])(\d{{1,2}})\s*[x×]\s*(de\s+)?((?:R\$|\$)\s*)?{_NUM_PRECO}(\s*(?:R\$|\$))?",
+)
+_POS_NAO_PRECO = re.compile(
+    r"(?i)^\s*(?:%|x(?=\d)|cm\b|mm\b|ml\b|kg\b|mg\b|"
+    r"un\b|unid|pç|peças|pecas|pcs?\b|pol\b|w\b|mah\b|gb\b)",
+)
 # Só a keyword — o código vem nos tokens seguintes (pula loja/ruído).
 _CUPOM_KW_RE = re.compile(
     r"(?ix)"
@@ -852,11 +868,112 @@ def _texto_sem_banner_desconto(texto: str) -> str:
     return "\n".join(linhas)
 
 
-def extrair_precos_mensagem(texto: str) -> tuple[float | None, float | None]:
-    """Retorna (preço atual, preço anterior) a partir de 'R$ …' / De:/Por:."""
-    texto_n = _texto_sem_banner_desconto(_normalizar_espacos_espelho(texto))
-    de = _PRECO_DE_RE.search(texto_n)
-    por = _PRECO_POR_RE.search(texto_n)
+class _Parcela(NamedTuple):
+    n: int
+    valor: float
+    inicio: int
+    fim: int
+
+
+class PrecosMensagem(NamedTuple):
+    atual: float | None
+    anterior: float | None
+    parcelas: int | None = None
+    valor_parcela: float | None = None
+    so_parcela: bool = False
+
+
+def _total_parcelas(n: int, valor: float) -> float:
+    """n × valor da parcela, em reais com 2 casas. Evita 12 * 49.90 virar lixo de float."""
+    centavos = round(valor * 100)
+    return (n * centavos) / 100
+
+
+def _sobrepoe(a0: int, a1: int, b0: int, b1: int) -> bool:
+    return a0 < b1 and b0 < a1
+
+
+def _match_de(texto: str) -> re.Match[str] | None:
+    return _PRECO_DE_RE.search(texto) or _PRECO_DE_SUFIXO_RE.search(texto)
+
+
+def _match_por(texto: str) -> re.Match[str] | None:
+    return _PRECO_POR_RE.search(texto) or _PRECO_POR_SUFIXO_RE.search(texto)
+
+
+def _achar_parcela(texto: str) -> _Parcela | None:
+    """Primeira parcela que é dinheiro, de preferência a que vem depois de 'por'."""
+    candidatos: list[_Parcela] = []
+    for match in _PARCELA_RE.finditer(texto):
+        n = int(match.group(1))
+        if not 2 <= n <= 48:
+            continue
+        if _POS_NAO_PRECO.match(texto[match.end() :]):
+            continue
+        valor = _parse_preco_br(match.group(4))
+        if valor is None:
+            continue
+        tem_de = bool(match.group(2))
+        tem_moeda = bool(match.group(3) or match.group(5))
+        antes = texto[max(0, match.start() - 16) : match.start()]
+        tem_gancho = bool(re.search(r"(?i)(?:por|parcela|vezes|at[eé])\s*$", antes))
+        if not (tem_de or tem_moeda or tem_gancho):
+            continue
+        candidatos.append(_Parcela(n, valor, match.start(), match.end()))
+    if not candidatos:
+        return None
+    for parcela in candidatos:
+        antes = texto[max(0, parcela.inicio - 24) : parcela.inicio]
+        if re.search(r"(?i)\bpor\b", antes):
+            return parcela
+    return candidatos[0]
+
+
+def _de_fora_da_parcela(texto: str, parcela: _Parcela) -> float | None:
+    for regex in (_PRECO_DE_RE, _PRECO_DE_SUFIXO_RE):
+        for match in regex.finditer(texto):
+            if _sobrepoe(match.start(), match.end(), parcela.inicio, parcela.fim):
+                continue
+            valor = _parse_preco_br(match.group(1))
+            if valor:
+                return valor
+    return None
+
+
+def _por_a_vista(texto: str, parcela: _Parcela) -> float | None:
+    """Preço 'por' que não é a contagem nem o valor da parcela."""
+    for regex in (_PRECO_POR_RE, _PRECO_POR_SUFIXO_RE):
+        for match in regex.finditer(texto):
+            if _sobrepoe(match.start(), match.end(), parcela.inicio, parcela.fim):
+                continue
+            valor = _parse_preco_br(match.group(1))
+            if valor is None:
+                continue
+            if abs(valor - parcela.n) < 0.01 or abs(valor - parcela.valor) < 0.01:
+                continue
+            return valor
+    return None
+
+
+def _a_vista_restante(texto: str, parcela: _Parcela, de: float | None) -> float | None:
+    """R$ solto que não é o 'de' nem o miolo da parcela. Ex.: 'R$ 499 em até 12x de R$ 41,58'."""
+    for match in _PRECO_BR_RE.finditer(texto):
+        if _sobrepoe(match.start(), match.end(), parcela.inicio, parcela.fim):
+            continue
+        valor = _parse_preco_br(match.group(1))
+        if valor is None:
+            continue
+        if de is not None and abs(valor - de) < 0.01:
+            continue
+        if abs(valor - parcela.valor) < 0.01 or abs(valor - parcela.n) < 0.01:
+            continue
+        return valor
+    return None
+
+
+def _extrair_precos_simples(texto_n: str) -> tuple[float | None, float | None]:
+    de = _match_de(texto_n)
+    por = _match_por(texto_n)
     if de and por:
         anterior = _parse_preco_br(de.group(1))
         atual = _parse_preco_br(por.group(1))
@@ -880,6 +997,39 @@ def extrair_precos_mensagem(texto: str) -> tuple[float | None, float | None]:
     atual = min(primeiro, segundo)
     anterior = max(primeiro, segundo)
     return atual, anterior
+
+
+def _extrair_com_parcela(texto_n: str, parcela: _Parcela) -> PrecosMensagem:
+    de = _de_fora_da_parcela(texto_n, parcela)
+    a_vista = _por_a_vista(texto_n, parcela)
+    if a_vista is None:
+        a_vista = _a_vista_restante(texto_n, parcela, de)
+    if a_vista is not None:
+        anterior = de if de is not None and de - a_vista >= 0.01 else None
+        return PrecosMensagem(a_vista, anterior, parcela.n, parcela.valor)
+    total = _total_parcelas(parcela.n, parcela.valor)
+    anterior = de if de is not None and de - total >= 0.01 else None
+    return PrecosMensagem(total, anterior, parcela.n, parcela.valor, True)
+
+
+def ler_precos_mensagem(texto: str) -> PrecosMensagem:
+    """Preço à vista, preço antigo e, quando houver, o parcelamento da origem.
+
+    '12x de R$ 50' não é R$ 50. Sem à vista ao lado, o preço comparável é o
+    total (12 × 50) e a mensagem continua dizendo a parcela.
+    """
+    texto_n = _texto_sem_banner_desconto(_normalizar_espacos_espelho(texto))
+    parcela = _achar_parcela(texto_n)
+    if parcela is None:
+        atual, anterior = _extrair_precos_simples(texto_n)
+        return PrecosMensagem(atual, anterior)
+    return _extrair_com_parcela(texto_n, parcela)
+
+
+def extrair_precos_mensagem(texto: str) -> tuple[float | None, float | None]:
+    """Retorna (preço atual, preço anterior) a partir de 'R$ …' / De:/Por:."""
+    info = ler_precos_mensagem(texto)
+    return info.atual, info.anterior
 
 
 def _cupom_espelho_ok(codigo: str | None) -> str | None:

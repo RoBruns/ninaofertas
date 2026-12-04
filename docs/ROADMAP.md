@@ -1,5 +1,12 @@
 # Roadmap de implementação
 
+## Espelho: parcela não vira preço à vista — 2026-12-04
+
+"De R$ 800 por 12x de R$ 50" saía como "De R$ 800 por R$ 50". O 12x fica na
+mensagem (`12x de R$ 50`). Sem à vista ao lado, o preço guardado para dedup é
+o total (12 × 50). "Por R$ 499 em até 12x…" continua com o 499 e cita a parcela.
+"12x 50ml" não é parcela.
+
 ## Espelho: não envia produto com link de cupom — branch `fix/espelho-produto-link-cupom` — 2026-11-30
 
 Quando o anúncio fala de um item (ex.: geladeira) e o short link abre landing

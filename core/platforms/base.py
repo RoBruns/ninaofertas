@@ -45,6 +45,13 @@ class OfertaCapturada:
     posicao_ranking: int | None = None
     nota: float | None = None
     comissao_pct: float | None = None
+    # Parcelamento lido da origem ("12x de R$ 50"). `preco` continua o valor
+    # comparável: o total quando a oferta é só a parcela, ou o à vista quando
+    # os dois aparecem.
+    parcelas: int | None = None
+    valor_parcela: float | None = None
+    # True quando a origem não trouxe à vista: `preco` é n × valor da parcela.
+    preco_so_parcela: bool = False
 
     def __post_init__(self):
         if self.desconto is None and self.preco_anterior and self.preco_anterior > 0:

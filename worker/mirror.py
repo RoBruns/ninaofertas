@@ -87,10 +87,15 @@ def _oferta_template(
     imagem: str | None,
     pagina: str | None = None,
 ) -> OfertaCapturada:
-    preco, preco_anterior = filters.extrair_precos_mensagem(body_text)
+    precos = filters.ler_precos_mensagem(body_text)
+    preco, preco_anterior = precos.atual, precos.anterior
+    parcelas, valor_parcela = precos.parcelas, precos.valor_parcela
+    so_parcela = precos.so_parcela
     # Cupom da origem: ainda envia, mas sem 'De x por' (preço não é de produto).
     if filters.mensagem_eh_cupom_espelho(titulo, pagina=pagina):
         preco, preco_anterior = 0.0, None
+        parcelas, valor_parcela = None, None
+        so_parcela = False
     codigo = filters.extrair_cupom_mensagem(body_text)
     # Sem código digitável, ainda marca se a origem falou em cupom — preço depende disso.
     beneficio = None
@@ -108,6 +113,9 @@ def _oferta_template(
         codigo_cupom=codigo,
         beneficio=beneficio,
         imagem=imagem,
+        parcelas=parcelas,
+        valor_parcela=valor_parcela,
+        preco_so_parcela=so_parcela,
     )
 
 

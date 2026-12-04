@@ -694,6 +694,72 @@ def test_extrair_precos_e_cupom_da_mensagem() -> None:
     assert extrair_cupom_mensagem(texto) == "NINA10"
 
 
+def test_parcela_nao_vira_preco_a_vista(monkeypatch) -> None:
+    """'12x de 50' é parcela, não 'por R$ 50'. A mensagem conserva o 12x."""
+    from worker.filters import ler_precos_mensagem
+
+    monkeypatch.setattr(
+        "worker.formatter.load_filtros",
+        lambda: {"mensagem_template": formatter.TEMPLATE_PADRAO},
+    )
+    casos = [
+        "Fritadeira\nDe 800$ por 12x 50R$\nhttps://meli.la/x",
+        "Fritadeira\nDe R$ 800 por 12x de R$ 50\nhttps://meli.la/x",
+        "Fritadeira\nDe R$800\n12x de R$ 50,00\nhttps://meli.la/x",
+    ]
+    for texto in casos:
+        info = ler_precos_mensagem(texto)
+        assert info.anterior == 800, texto
+        assert info.atual == 600, texto
+        assert info.parcelas == 12 and info.valor_parcela == 50, texto
+        assert info.so_parcela, texto
+        assert "Fritadeira" in titulo_mensagem_espelho(texto)
+        oferta = _oferta_template(
+            titulo=titulo_mensagem_espelho(texto),
+            loja="Mercado Livre",
+            url_afiliado="https://meli.la/aff",
+            url_origem="https://meli.la/x",
+            body_text=texto,
+            sku="parcela",
+            imagem=None,
+        )
+        msg = formatter.montar_mensagem(oferta)
+        assert "12x de R$ 50" in msg, msg
+        assert "~R$ 800~" in msg, msg
+        assert "por *R$ 50*" not in msg, msg
+        assert "por *R$ 12*" not in msg, msg
+
+    a_vista = "Geladeira\nPor R$ 499 em até 12x de R$ 41,58\nhttps://meli.la/y"
+    info = ler_precos_mensagem(a_vista)
+    assert info.atual == 499
+    assert info.parcelas == 12
+    assert info.valor_parcela == 41.58
+    assert not info.so_parcela
+    oferta = _oferta_template(
+        titulo="Geladeira",
+        loja="Mercado Livre",
+        url_afiliado="https://meli.la/aff",
+        url_origem="https://meli.la/y",
+        body_text=a_vista,
+        sku="avista",
+        imagem=None,
+    )
+    msg = formatter.montar_mensagem(oferta)
+    assert "*R$ 499*" in msg
+    assert "12x de R$ 41,58" in msg
+
+    kit = "Kit 12x 50ml\nPor R$ 30\nhttps://meli.la/z"
+    preco, anterior = extrair_precos_mensagem(kit)
+    assert preco == 30
+    assert anterior is None
+    assert ler_precos_mensagem(kit).parcelas is None
+
+    sufixo = "Capa\nDe 800$ por 90$\nhttps://meli.la/w"
+    preco, anterior = extrair_precos_mensagem(sufixo)
+    assert preco == 90
+    assert anterior == 800
+
+
 def test_extrair_cupom_formatos_da_origem() -> None:
     from worker.filters import mensagem_menciona_cupom
 
