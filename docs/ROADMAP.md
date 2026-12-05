@@ -1,5 +1,12 @@
 # Roadmap de implementação
 
+## Espelho: preço isolado e fonte decorada — 2026-12-05
+
+`✅ R$ 2.199,00` sozinho era lido como faixa de desconto e a oferta saía sem
+preço. Essa linha agora é o preço, salvo quando o resto já tem De/Por (aí
+`R$ 1.000` sem a palavra desconto continua sendo a chamada). Fonte decorada
+(`𝐑$ 𝟐.𝟏𝟗𝟗`) é desdobrada antes do parse.
+
 ## Espelho: parcela não vira preço à vista — 2026-12-04
 
 "De R$ 800 por 12x de R$ 50" saía como "De R$ 800 por R$ 50". O 12x fica na

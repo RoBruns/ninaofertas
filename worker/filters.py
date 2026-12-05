@@ -580,8 +580,10 @@ _LINHA_BANNER_DESCONTO = re.compile(
 
 def _normalizar_espacos_espelho(texto: str) -> str:
     # NBSP / fine space do WhatsApp quebram o parse de "R$ 169,90".
+    # Fonte decorada (𝐑$, 𝟏.𝟖𝟗𝟗, 𝙋𝙤𝙧) vira ASCII; sem isso o preço não casa.
+    dobrado = normalize("NFKC", texto or "")
     return (
-        (texto or "")
+        dobrado
         .replace("\u00a0", " ")
         .replace("\u202f", " ")
         .replace("\u2007", " ")
@@ -618,6 +620,11 @@ def _linha_e_preco(linha: str) -> bool:
 def _linha_banner_desconto(linha: str) -> bool:
     """Faixa de desconto ('R$1.000 DE DESCONTO'), não o nome do item."""
     return bool(_LINHA_BANNER_DESCONTO.search(linha or ""))
+
+
+def _linha_preco_isolado(linha: str) -> bool:
+    """'R$ 1.899' ou '✅ R$ 1.899,00'. É o preço, não a faixa 'DE DESCONTO'."""
+    return bool(re.match(r"(?i)^\W*R\$\s*[\d.,]+\s*$", linha or ""))
 
 
 def linhas_uteis_espelho(texto: str) -> list[str]:
@@ -859,12 +866,20 @@ def _parse_preco_br(raw: str) -> float | None:
 
 
 def _texto_sem_banner_desconto(texto: str) -> str:
-    """Tira faixas 'R$1.000 DE DESCONTO' pra não virar preço do produto."""
+    """Tira faixas 'R$1.000 DE DESCONTO' pra não virar preço do produto.
+
+    Linha que é só o valor ('✅ R$ 1.899') fica, salvo se o resto já tem preço
+    — aí ela é a chamada 'R$ 1.000' e o De/Por vale.
+    """
     linhas = []
     for linha in (texto or "").splitlines():
-        if _linha_banner_desconto(linha):
+        if _linha_banner_desconto(linha) and not _linha_preco_isolado(linha):
             continue
         linhas.append(linha)
+    if any(_linha_preco_isolado(linha) for linha in linhas):
+        resto = "\n".join(linha for linha in linhas if not _linha_preco_isolado(linha))
+        if _match_de(resto) or _match_por(resto) or _PRECO_BR_RE.search(resto):
+            linhas = [linha for linha in linhas if not _linha_preco_isolado(linha)]
     return "\n".join(linhas)
 
 

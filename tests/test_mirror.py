@@ -886,6 +886,51 @@ def test_espelho_ignora_banner_desconto_e_le_de_sem_rs() -> None:
     assert preco == 1017.0
     assert anterior == 2309.0
     assert extrair_cupom_mensagem(texto) == "TECHVIP"
+    # Chamada só com o valor, sem "desconto": o De/Por continua valendo.
+    chamada = "R$ 1.000\n\nFogão\n\nPor: R$ 1.017\nhttps://meli.la/x"
+    assert extrair_precos_mensagem(chamada) == (1017.0, None)
+
+
+def test_preco_isolado_e_fonte_decorada_entram_na_mensagem(monkeypatch) -> None:
+    """'✅ R$ 1.899' e '𝐏𝐨𝐫: 𝐑$ 1.899' são o preço; a linha não pode sumir."""
+    monkeypatch.setattr(
+        "worker.formatter.load_filtros",
+        lambda: {
+            "mensagem_template": (
+                "🚨 *{nome}*\n\n✅ {de_por}\n\n🛒 {url}\n\n"
+                "Siga a nossa página exclusiva de ofertas no instagram\n"
+                "@ninamegaofertas"
+            ),
+        },
+    )
+    isolado = (
+        "🚨 Freezer Consul 528L Branco\n\n"
+        "✅ R$ 2.199,00\n\n"
+        "🛒 https://s.shopee.com.br/4LLRrz0eLt\n"
+    )
+    decorada = (
+        "𝐅𝐫𝐞𝐞𝐳𝐞𝐫 𝐂𝐨𝐧𝐬𝐮𝐥 𝟓𝟐𝟖𝐋\n"
+        "𝐃𝐞: 𝐑$ 𝟑.𝟐𝟗𝟗,𝟎𝟎\n"
+        "𝐏𝐨𝐫: 𝐑$ 𝟐.𝟏𝟗𝟗,𝟎𝟎\n"
+        "https://s.shopee.com.br/4LLRrz0eLt\n"
+    )
+    for body, anterior in ((isolado, None), (decorada, 3299.0)):
+        preco, antigo = extrair_precos_mensagem(body)
+        assert preco == 2199.0, body[:40]
+        assert antigo == anterior, body[:40]
+        assert "Freezer" in titulo_mensagem_espelho(body)
+        oferta = _oferta_template(
+            titulo=titulo_mensagem_espelho(body),
+            loja="shopee",
+            url_afiliado="https://s.shopee.com.br/nina",
+            url_origem="https://s.shopee.com.br/4LLRrz0eLt",
+            body_text=body,
+            sku="freezer",
+            imagem=None,
+        )
+        mensagem = formatter.montar_mensagem(oferta)
+        assert "R$ 2199" in mensagem, mensagem
+        assert "s.shopee.com.br/nina" in mensagem
 
 
 def test_parse_mensagem_origem_com_ruido_e_cupom() -> None:
