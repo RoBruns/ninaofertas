@@ -1,5 +1,10 @@
 # Roadmap de implementação
 
+## Espelho: R$ com espaço invisível e markdown da Gio — 2026-12-05
+
+"De: ~R​$ 220,44~" / "*Por: R​$ 149,90*" (U+200B entre R e $) saía sem preço.
+O normalizador remove o invisível; o parse aceita `~`/`*` em volta do R$.
+
 ## Espelho: preço isolado e fonte decorada — 2026-12-05
 
 `✅ R$ 2.199,00` sozinho era lido como faixa de desconto e a oferta saía sem

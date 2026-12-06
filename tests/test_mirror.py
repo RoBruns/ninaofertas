@@ -891,6 +891,40 @@ def test_espelho_ignora_banner_desconto_e_le_de_sem_rs() -> None:
     assert extrair_precos_mensagem(chamada) == (1017.0, None)
 
 
+def test_gio_rs_com_espaco_invisivel_e_markdown(monkeypatch) -> None:
+    """Gio manda 'R​$' (U+200B) e '~R$ …~' / '*Por: R$ …*'; sem isso a linha some."""
+    monkeypatch.setattr(
+        "worker.formatter.load_filtros",
+        lambda: {"mensagem_template": formatter.TEMPLATE_PADRAO},
+    )
+    texto = (
+        "💥 Turbo Sweep HO60: Aspiração 1350W potente e versátil! ✨🧹\n\n"
+        "De: ~R\u200b$\u00a0220,44~ ❌\n"
+        "*💸 Por: R\u200b$\u00a0149,90 🔥* \n\n"
+        "⚠️ Pagamentos no pix tem + desconto\n\n"
+        "🛒 Compre aqui: https://s.shopee.com.br/7fbwIKuWkT\n\n"
+        "🥰 Ei, convide uma amiga para também participar do Grupo da Gio: "
+        "https://chat.whatsapp.com/FWYJuNWFOOu5dosL3mNuEm\n\n"
+        "⚠️ Promoção sujeita a alteração a qualquer momento.\n"
+    )
+    preco, anterior = extrair_precos_mensagem(texto)
+    assert preco == 149.9
+    assert anterior == 220.44
+    assert "Turbo Sweep HO60" in titulo_mensagem_espelho(texto)
+    oferta = _oferta_template(
+        titulo=titulo_mensagem_espelho(texto),
+        loja="shopee",
+        url_afiliado="https://s.shopee.com.br/aff",
+        url_origem="https://s.shopee.com.br/7fbwIKuWkT",
+        body_text=texto,
+        sku="turbo",
+        imagem=None,
+    )
+    msg = formatter.montar_mensagem(oferta)
+    assert "De ~R$ 220,44~ por *R$ 149,90*" in msg
+    assert "chat.whatsapp.com" not in msg
+
+
 def test_preco_isolado_e_fonte_decorada_entram_na_mensagem(monkeypatch) -> None:
     """'✅ R$ 1.899' e '𝐏𝐨𝐫: 𝐑$ 1.899' são o preço; a linha não pode sumir."""
     monkeypatch.setattr(

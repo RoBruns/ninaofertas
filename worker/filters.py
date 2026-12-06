@@ -581,7 +581,10 @@ _LINHA_BANNER_DESCONTO = re.compile(
 def _normalizar_espacos_espelho(texto: str) -> str:
     # NBSP / fine space do WhatsApp quebram o parse de "R$ 169,90".
     # Fonte decorada (𝐑$, 𝟏.𝟖𝟗𝟗, 𝙋𝙤𝙧) vira ASCII; sem isso o preço não casa.
+    # U+200B entre R e $ ("R​$") é comum na Gio e some do "R$".
     dobrado = normalize("NFKC", texto or "")
+    for invisivel in ("\u200b", "\u200c", "\u200d", "\ufeff"):
+        dobrado = dobrado.replace(invisivel, "")
     return (
         dobrado
         .replace("\u00a0", " ")
@@ -764,28 +767,30 @@ def limpar_titulo_pagina(titulo: str) -> str:
 
 
 _NUM_PRECO = r"(\d{1,3}(?:\.\d{3})*,\d{2}|\d{1,3}(?:\.\d{3})+|\d+(?:,\d{2})?)"
+# Gio risca/negrita o valor: "~R$ 220,44~", "*R$ 149,90*".
+_RS = r"[*_~`]*R\$\s*"
 _PRECO_BR_RE = re.compile(
-    rf"R\$\s*{_NUM_PRECO}",
-    re.IGNORECASE,
+    rf"(?i){_RS}{_NUM_PRECO}",
 )
 # "De: 2.309 | Por: R$1.017" — R$ opcional, mas exige ":" ou "R$" (não "de 10 peças").
 _PRECO_DE_RE = re.compile(
-    rf"(?i)\bde\s*(?:R\$\s*|:\s*(?:R\$\s*)?){_NUM_PRECO}",
+    rf"(?i)\bde\s*(?:{_RS}|:\s*(?:{_RS})?){_NUM_PRECO}",
 )
 # "Por: R$1.017", "por R$ 248,31", "Por apenas: R$208" (até 3 palavras no meio).
 _PRECO_POR_RE = re.compile(
-    rf"(?i)\bpor(?:\s+[A-Za-zÀ-ÿ]{{1,20}}){{0,3}}\s*(?:R\$\s*|:\s*(?:R\$\s*)?){_NUM_PRECO}",
+    rf"(?i)\bpor(?:\s+[A-Za-zÀ-ÿ]{{1,20}}){{0,3}}\s*(?:{_RS}|:\s*(?:{_RS})?){_NUM_PRECO}",
 )
 # "De 800$" / "por 50R$" — cifra depois do número, comum nos grupos de origem.
 _PRECO_DE_SUFIXO_RE = re.compile(
-    rf"(?i)\bde\s*:?\s*{_NUM_PRECO}\s*(?:R\$|\$)",
+    rf"(?i)\bde\s*:?\s*{_NUM_PRECO}\s*(?:[*_~`]*R\$|\$)",
 )
 _PRECO_POR_SUFIXO_RE = re.compile(
-    rf"(?i)\bpor(?:\s+[A-Za-zÀ-ÿ]{{1,20}}){{0,3}}\s*:?\s*{_NUM_PRECO}\s*(?:R\$|\$)",
+    rf"(?i)\bpor(?:\s+[A-Za-zÀ-ÿ]{{1,20}}){{0,3}}\s*:?\s*{_NUM_PRECO}\s*(?:[*_~`]*R\$|\$)",
 )
 # "12x de R$ 50", "12x 50R$", "12 x $50". Não é "12x 50ml" nem "10x20x30".
 _PARCELA_RE = re.compile(
-    rf"(?i)(?<![\d.,])(\d{{1,2}})\s*[x×]\s*(de\s+)?((?:R\$|\$)\s*)?{_NUM_PRECO}(\s*(?:R\$|\$))?",
+    rf"(?i)(?<![\d.,])(\d{{1,2}})\s*[x×]\s*(de\s+)?"
+    rf"((?:[*_~`]*R\$|\$)\s*)?{_NUM_PRECO}(\s*(?:[*_~`]*R\$|\$))?",
 )
 _POS_NAO_PRECO = re.compile(
     r"(?i)^\s*(?:%|x(?=\d)|cm\b|mm\b|ml\b|kg\b|mg\b|"
