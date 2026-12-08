@@ -579,6 +579,106 @@ def test_cache_meli_reusa_link_no_mesmo_ciclo(monkeypatch):
     assert chamadas["n"] == 2
 
 
+def test_cache_meli_nao_vaza_link_entre_bots(monkeypatch):
+    """Dois bots na mesma URL: cada um gera o próprio meli.la (não herda o do outro)."""
+    from uuid import uuid4
+
+    from core.bot_settings import BotSettings
+    from core.config_provider import BotRuntime, usar_bot_runtime
+    from core.platforms import affiliate
+    from tests.test_bots_api import safe_settings
+
+    url = "https://produto.mercadolivre.com.br/MLB-mesmo"
+    chamadas: list[str] = []
+
+    def _rt(tag: str) -> BotRuntime:
+        settings = safe_settings()
+        settings["attribution"] = {"ml_tag": tag}
+        return BotRuntime(
+            id=uuid4(),
+            owner_id=uuid4(),
+            slug=f"bot-{tag}",
+            nome=tag,
+            niche_slug=None,
+            phone_number=None,
+            evolution_instance=None,
+            group_ids=("g@g.us",),
+            account_ids=(uuid4(),),
+            settings=BotSettings.model_validate(settings),
+        )
+
+    joao = _rt("tag-joao")
+    rodrigo = _rt("tag-rodrigo")
+
+    def _ml_auth():
+        runtime = config_provider.bot_runtime_atual()
+        tag = runtime.settings.attribution.ml_tag if runtime else "x"
+        return runtime, affiliate._MLAuth(None, tag, "cookie=1")
+
+    def converter(_url, tag, _auth, _runtime):
+        chamadas.append(tag)
+        return f"https://meli.la/{tag}"
+
+    monkeypatch.setattr(affiliate, "_ml_auth", _ml_auth)
+    monkeypatch.setattr(affiliate, "_converter_mercadolivre_com_tag", converter)
+    affiliate.reset_aviso_ciclo()
+
+    with usar_bot_runtime(joao):
+        link_joao = affiliate.garantir_afiliado("Mercado Livre", url)
+    with usar_bot_runtime(rodrigo):
+        link_rodrigo = affiliate.garantir_afiliado("Mercado Livre", url)
+        # Mesmo bot reaproveita; o outro não.
+        link_rodrigo_2 = affiliate.garantir_afiliado("Mercado Livre", url)
+
+    assert link_joao == "https://meli.la/tag-joao"
+    assert link_joao.sub_id == "ml:tag-joao"
+    assert link_joao.bot_id == joao.id
+    assert link_rodrigo == "https://meli.la/tag-rodrigo"
+    assert link_rodrigo.sub_id == "ml:tag-rodrigo"
+    assert link_rodrigo.bot_id == rodrigo.id
+    assert link_rodrigo_2 == link_rodrigo
+    assert chamadas == ["tag-joao", "tag-rodrigo"]
+    assert affiliate.afiliado_pertence_ao_bot(link_joao, joao)
+    assert not affiliate.afiliado_pertence_ao_bot(link_joao, rodrigo)
+    assert affiliate.afiliado_pertence_ao_bot(link_rodrigo, rodrigo)
+
+
+def test_401_de_um_bot_nao_bloqueia_outro(monkeypatch):
+    """Cookie inválido do bot A não tira o ML do bot B no mesmo processo."""
+    from uuid import uuid4
+
+    from core.bot_settings import BotSettings
+    from core.config_provider import BotRuntime, usar_bot_runtime
+    from core.platforms import affiliate
+    from tests.test_bots_api import safe_settings
+
+    def _rt(tag: str) -> BotRuntime:
+        settings = safe_settings()
+        settings["attribution"] = {"ml_tag": tag}
+        return BotRuntime(
+            id=uuid4(),
+            owner_id=uuid4(),
+            slug=f"bot-{tag}",
+            nome=tag,
+            niche_slug=None,
+            phone_number=None,
+            evolution_instance=None,
+            group_ids=("g@g.us",),
+            account_ids=(uuid4(),),
+            settings=BotSettings.model_validate(settings),
+        )
+
+    a = _rt("tag-a")
+    b = _rt("tag-b")
+    affiliate.reset_aviso_ciclo()
+    with usar_bot_runtime(a):
+        affiliate._bloquear_plataforma("mercadolivre")
+        assert affiliate.plataforma_bloqueada_no_ciclo("mercadolivre")
+    with usar_bot_runtime(b):
+        assert not affiliate.plataforma_bloqueada_no_ciclo("mercadolivre")
+    affiliate.reset_aviso_ciclo()
+
+
 def test_401_bloqueia_restante_da_plataforma_no_ciclo(monkeypatch, session_factory):
     from core.platforms import affiliate
     from core.platforms.affiliate import AffiliateLink

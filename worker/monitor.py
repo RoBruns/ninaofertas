@@ -463,6 +463,12 @@ def _enviar_oferta_no_grupo(session, oferta: OfertaCapturada, oferta_db) -> str:
         group_id=current_group_id,
         origin_url=oferta.product_url,
     )
+    if not affiliate.afiliado_pertence_ao_bot(affiliate_link):
+        logger.error(
+            f"[{nome_canal()}] Link de afiliado de outro bot; pulando "
+            f"'{oferta.nome[:60]}'."
+        )
+        return "afiliado"
     oferta.url = str(affiliate_link)
     if not affiliate.link_rastreado(oferta.loja, oferta.url):
         logger.debug(f"[{nome_canal()}] Sem link de afiliado; pulando '{oferta.nome[:60]}'.")

@@ -27,14 +27,38 @@ _ML_PRODUCT_RE = re.compile(
     re.IGNORECASE,
 )
 _ML_KEEP_QUERY = frozenset({"pdp_filters", "wid"})
+class AffiliateLink(str):
+    """String compatível com o contrato legado, acrescida do sub_id persistível.
+
+    `bot_id` marca qual bot gerou o link. Cache sem isso misturava meli.la
+    entre contas no mesmo worker.
+    """
+
+    sub_id: str | None
+    bot_id: UUID | None
+
+    def __new__(
+        cls,
+        value: str,
+        sub_id: str | None = None,
+        bot_id: UUID | None = None,
+    ):
+        instance = super().__new__(cls, value)
+        instance.sub_id = sub_id
+        instance.bot_id = bot_id
+        return instance
+
+
 _aviso_createlink_neste_ciclo = False
-_plataformas_bloqueadas_ciclo: set[str] = set()
-_cache_links_ciclo: dict[tuple[str, str], AffiliateLink] = {}
+# (bot_id|None, plataforma) — 401 do João não pode tirar o ML do Rodrigo.
+_plataformas_bloqueadas_ciclo: set[tuple[str | None, str]] = set()
+# (plataforma, bot_id|None, url) — sem bot na chave, o link do primeiro bot vaza.
+_cache_links_ciclo: dict[tuple[str, str | None, str], AffiliateLink] = {}
 _cache_produto_ml: dict[str, str | None] = {}
 
 
 def reset_aviso_ciclo() -> None:
-    """Limpa aviso, bloqueio e cache de links no início de cada ciclo do bot."""
+    """Limpa aviso, bloqueio e cache de links no início de cada ciclo/dreno."""
     global _aviso_createlink_neste_ciclo, _plataformas_bloqueadas_ciclo
     global _cache_links_ciclo, _cache_produto_ml
     _aviso_createlink_neste_ciclo = False
@@ -43,13 +67,27 @@ def reset_aviso_ciclo() -> None:
     _cache_produto_ml = {}
 
 
+def _bot_id_atual() -> UUID | None:
+    runtime = bot_runtime_atual()
+    return runtime.id if runtime is not None else None
+
+
+def _chave_cache(slug: str, url: str) -> tuple[str, str | None, str]:
+    bot_id = _bot_id_atual()
+    return (slug, str(bot_id) if bot_id is not None else None, url)
+
+
 def plataforma_bloqueada_no_ciclo(slug: str) -> bool:
-    """True após 401/403: o ciclo não tenta de novo createLink nessa plataforma."""
-    return slug in _plataformas_bloqueadas_ciclo
+    """True após 401/403 do bot atual: não tenta de novo createLink nesta plataforma."""
+    bot_id = _bot_id_atual()
+    return (str(bot_id) if bot_id is not None else None, slug) in _plataformas_bloqueadas_ciclo
 
 
 def _bloquear_plataforma(slug: str) -> None:
-    _plataformas_bloqueadas_ciclo.add(slug)
+    bot_id = _bot_id_atual()
+    _plataformas_bloqueadas_ciclo.add(
+        (str(bot_id) if bot_id is not None else None, slug)
+    )
 
 
 def _avisar_createlink(mensagem: str) -> None:
@@ -59,15 +97,18 @@ def _avisar_createlink(mensagem: str) -> None:
         logger.warning(mensagem)
 
 
-class AffiliateLink(str):
-    """String compatível com o contrato legado, acrescida do sub_id persistível."""
-
-    sub_id: str | None
-
-    def __new__(cls, value: str, sub_id: str | None = None):
-        instance = super().__new__(cls, value)
-        instance.sub_id = sub_id
-        return instance
+def afiliado_pertence_ao_bot(
+    link: AffiliateLink,
+    runtime: Any | None = None,
+) -> bool:
+    """False se o link foi gerado para outro bot (vazamento de cache entre contas)."""
+    atual = runtime if runtime is not None else bot_runtime_atual()
+    dono = getattr(link, "bot_id", None)
+    if atual is None:
+        return dono is None
+    if dono is not None and dono != atual.id:
+        return False
+    return True
 
 
 @dataclass(frozen=True)
@@ -82,7 +123,11 @@ def _runtime_auth(platform_slug: str):
     try:
         if runtime is None or not runtime.account_ids:
             return runtime, None
-        return runtime, runtime_account_credentials(runtime.account_ids, platform_slug)
+        return runtime, runtime_account_credentials(
+            runtime.account_ids,
+            platform_slug,
+            owner_id=runtime.owner_id,
+        )
     except Exception as exc:
         logger.error(f"[afiliado] Falha ao ler credencial da conta {platform_slug}: {exc}")
         return runtime, None
@@ -426,13 +471,14 @@ def garantir_afiliado(
 ) -> AffiliateLink:
     """Mantém o retorno string legado e anexa a atribuição quando ela foi aplicada."""
     loja = (oferta_loja or "").lower()
+    bot_id = _bot_id_atual()
     if "mercado" in loja:
-        cache_key = ("mercadolivre", url)
+        cache_key = _chave_cache("mercadolivre", url)
         cached = _cache_links_ciclo.get(cache_key)
         if cached is not None:
             return cached
         if plataforma_bloqueada_no_ciclo("mercadolivre"):
-            resultado = AffiliateLink(url)
+            resultado = AffiliateLink(url, bot_id=bot_id)
             _cache_links_ciclo[cache_key] = resultado
             return resultado
         runtime, auth = _ml_auth()
@@ -441,7 +487,7 @@ def garantir_afiliado(
         tag = bot_tag or account_tag
         converted = _converter_mercadolivre_com_tag(url, tag, auth, runtime)
         if converted:
-            resultado = AffiliateLink(converted, f"ml:{tag}")
+            resultado = AffiliateLink(converted, f"ml:{tag}", bot_id=bot_id)
             _cache_links_ciclo[cache_key] = resultado
             return resultado
         if bot_tag and bot_tag != account_tag and not plataforma_bloqueada_no_ciclo("mercadolivre"):
@@ -453,16 +499,18 @@ def garantir_afiliado(
             )
             fallback = _converter_mercadolivre_com_tag(url, account_tag, auth, runtime)
             if fallback:
-                resultado = AffiliateLink(fallback)
+                resultado = AffiliateLink(
+                    fallback, f"ml:{account_tag}", bot_id=bot_id
+                )
                 _cache_links_ciclo[cache_key] = resultado
                 return resultado
-        resultado = AffiliateLink(url)
+        resultado = AffiliateLink(url, bot_id=bot_id)
         _cache_links_ciclo[cache_key] = resultado
         return resultado
 
     if "shopee" in loja:
         if plataforma_bloqueada_no_ciclo("shopee"):
-            return AffiliateLink(url)
+            return AffiliateLink(url, bot_id=bot_id)
         runtime = bot_runtime_atual()
         attributed = runtime is not None and group_id is not None
         converted = converter_shopee(url, group_id=group_id, origin_url=origin_url)
@@ -471,7 +519,7 @@ def garantir_afiliado(
             if attributed:
                 bot_sub, group_sub = _tracking_ids(runtime.id, group_id)
                 sub_id = f"shopee:{bot_sub}-{group_sub}"
-            return AffiliateLink(converted, sub_id)
+            return AffiliateLink(converted, sub_id, bot_id=bot_id)
         if attributed:
             bot_sub, group_sub = _tracking_ids(runtime.id, group_id)
             registrar_evento_runtime(
@@ -481,31 +529,39 @@ def garantir_afiliado(
                 level="warning",
             )
             # Sem shortLink nosso: não reenviar offerLink de terceiro como se fosse nosso.
-            return AffiliateLink(url)
-        return AffiliateLink(url)
+            return AffiliateLink(url, bot_id=bot_id)
+        return AffiliateLink(url, bot_id=bot_id)
 
     if "magalu" in loja or "magazine luiza" in loja:
-        cache_key = ("magalu", url)
+        cache_key = _chave_cache("magalu", url)
         cached = _cache_links_ciclo.get(cache_key)
         if cached is not None:
             return cached
         loja_slug = _loja_magalu()
         convertida = url_afiliada_magalu(url, loja_slug) if loja_slug else None
-        resultado = AffiliateLink(convertida or url, f"magalu:{loja_slug}" if convertida else None)
+        resultado = AffiliateLink(
+            convertida or url,
+            f"magalu:{loja_slug}" if convertida else None,
+            bot_id=bot_id,
+        )
         _cache_links_ciclo[cache_key] = resultado
         return resultado
 
     if "amazon" in loja:
-        cache_key = ("amazon", url)
+        cache_key = _chave_cache("amazon", url)
         cached = _cache_links_ciclo.get(cache_key)
         if cached is not None:
             return cached
         tag = _tag_amazon()
         convertida = url_afiliada_amazon(url, tag) if tag else None
-        resultado = AffiliateLink(convertida or url, f"amazon:{tag}" if convertida else None)
+        resultado = AffiliateLink(
+            convertida or url,
+            f"amazon:{tag}" if convertida else None,
+            bot_id=bot_id,
+        )
         _cache_links_ciclo[cache_key] = resultado
         return resultado
-    return AffiliateLink(url)
+    return AffiliateLink(url, bot_id=bot_id)
 
 
 def _loja_magalu() -> str:
@@ -577,6 +633,7 @@ def _amazon_da_tag(url: str, tag: str) -> bool:
 
 __all__ = [
     "AffiliateLink",
+    "afiliado_pertence_ao_bot",
     "converter_mercadolivre",
     "converter_shopee",
     "garantir_afiliado",

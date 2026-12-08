@@ -88,7 +88,9 @@ def credenciais_shopee_do_bot() -> tuple[UUID | None, str, str]:
     runtime = bot_runtime_atual()
     if runtime is None or not runtime.account_ids:
         return None, "", ""
-    account = runtime_account_credentials(runtime.account_ids, "shopee")
+    account = runtime_account_credentials(
+        runtime.account_ids, "shopee", owner_id=runtime.owner_id
+    )
     if account is None:
         return None, "", ""
     account_id, config, values = account

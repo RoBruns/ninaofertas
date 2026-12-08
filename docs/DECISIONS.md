@@ -872,4 +872,18 @@ Cupom continua com o card impresso, que é a imagem dele.
 `GET /api/p/{token}` permanece só para os links que já saíram com o endereço
 da prévia. Mensagem nova não usa esse endereço.
 
+## ADR-046 — Cache de afiliado é por bot, nunca global
+**Data:** 2026-12-08 · **Status:** aceita · **Decisor:** dono
+
+No worker único, o cache de `meli.la` (chave só plataforma+URL) fazia o bot
+que convertia primeiro entregar o link dele aos outros bots — inclusive de
+outras contas. O grupo do Rodrigo chegou a publicar o afiliado do João.
+
+Decisão: a chave do cache e o bloqueio por 401 incluem o `bot_id`. O
+`AffiliateLink` carrega `bot_id`; espelho e monitor recusam link de outro
+bot. Cada dreno do espelho limpa aviso/cache/bloqueio. Credencial de
+plataforma só resolve conta com o mesmo `owner_id` do runtime. Perder um
+envio por falha de createLink é aceitável; misturar comissão entre contas
+não é.
+
 

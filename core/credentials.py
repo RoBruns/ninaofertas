@@ -104,20 +104,30 @@ def read_account_credentials(
 
 
 def runtime_account_credentials(
-    account_ids: tuple[UUID, ...], platform_slug: str
+    account_ids: tuple[UUID, ...],
+    platform_slug: str,
+    *,
+    owner_id: UUID | None = None,
 ) -> tuple[UUID, dict, dict[str, str]] | None:
-    """Resolve config e segredos da primeira conta ativa da plataforma."""
+    """Resolve config e segredos da primeira conta ativa da plataforma.
+
+    `owner_id` é obrigatório na prática do worker: sem ele, um vínculo errado
+    no banco poderia puxar cookie/tag de outra conta.
+    """
     if not account_ids:
         return None
     with db.get_session() as session:
+        filtros = [
+            PlatformAccount.id.in_(account_ids),
+            PlatformAccount.status == "active",
+            Platform.slug == platform_slug,
+        ]
+        if owner_id is not None:
+            filtros.append(PlatformAccount.owner_id == owner_id)
         account = session.scalar(
             select(PlatformAccount)
             .join(Platform, Platform.id == PlatformAccount.platform_id)
-            .where(
-                PlatformAccount.id.in_(account_ids),
-                PlatformAccount.status == "active",
-                Platform.slug == platform_slug,
-            )
+            .where(*filtros)
             .order_by(PlatformAccount.created_at)
         )
         if account is None:

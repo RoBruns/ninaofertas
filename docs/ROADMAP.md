@@ -1,5 +1,13 @@
 # Roadmap de implementação
 
+## Isolamento: link de afiliado não vaza entre contas — 2026-12-08
+
+Cache de `meli.la` (e Magalu/Amazon) era só por URL no processo do worker: o
+bot que convertia primeiro envenenava os outros. Chave e bloqueio 401 agora
+incluem o bot; o espelho limpa o estado a cada dreno e recusa link cujo
+`bot_id` não é o runtime atual. Credencial de afiliado só resolve conta do
+mesmo `owner_id`.
+
 ## Espelho: R$ com espaço invisível e markdown da Gio — 2026-12-05
 
 "De: ~R​$ 220,44~" / "*Por: R​$ 149,90*" (U+200B entre R e $) saía sem preço.

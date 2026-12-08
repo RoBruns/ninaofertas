@@ -257,6 +257,8 @@ def expirar_cupons_velhos() -> int:
 
 def processar_pendentes() -> int:
     """Processa até _BATCH itens pending. Retorna quantos saíram de pending."""
+    # Sem isso o cache/bloqueio de afiliado dura o processo inteiro e mistura bots.
+    affiliate.reset_aviso_ciclo()
     encerradas = expirar_pendentes()
     if encerradas:
         logger.info(f"[espelho] {encerradas} oferta(s) do dia anterior saíram da fila")
@@ -526,6 +528,12 @@ def processar_pendentes() -> int:
                         )
                         url_afiliado = str(convertido)
                         sub_id = getattr(convertido, "sub_id", None)
+                        if not affiliate.afiliado_pertence_ao_bot(convertido, runtime):
+                            logger.error(
+                                f"[espelho] link de afiliado de outro bot bloqueado "
+                                f"para {item.id} (bot={runtime.id})"
+                            )
+                            continue
                         loja_l = (link_nicho.loja or "").lower()
                         if (
                             ("mercado" in loja_l or "shopee" in loja_l)
