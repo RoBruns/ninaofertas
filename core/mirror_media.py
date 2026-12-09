@@ -40,15 +40,6 @@ _titulos_pagina: dict[str, str] = {}
 # Short links de campanha Shopee ("Espaço Tecnologia"): og:type=website, sem galeria.
 _landings_sem_produto: set[str] = set()
 
-_OG_TYPE_RE = re.compile(
-    r'<meta[^>]+property=["\']og:type["\'][^>]+content=["\']([^"\']+)["\']',
-    re.IGNORECASE,
-)
-_OG_TYPE_RE_ALT = re.compile(
-    r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:type["\']',
-    re.IGNORECASE,
-)
-
 _OG_IMAGE_RE = re.compile(
     r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']',
     re.IGNORECASE,
@@ -346,14 +337,6 @@ def _lembrar_titulo_pagina(url: str, html: str) -> None:
         if titulo:
             _titulos_pagina[url] = titulo
             return
-
-
-def _extrair_og_type(html: str) -> str | None:
-    for regex in (_OG_TYPE_RE, _OG_TYPE_RE_ALT):
-        match = regex.search(html or "")
-        if match:
-            return match.group(1).strip().lower() or None
-    return None
 
 
 def _marcar_landing_sem_produto(url: str) -> None:
