@@ -30,6 +30,7 @@ from core.mirror_media import (
     mensagem_tem_imagem,
     midia_do_payload_webhook,
     resolver_imagem_espelho,
+    titulo_pagina_visto,
 )
 from worker import formatter
 from worker.whatsapp import _media_payload
@@ -1130,6 +1131,43 @@ def test_imagem_do_link_produto_usa_og_image(monkeypatch: pytest.MonkeyPatch) ->
     )
     foto = imagem_do_link_produto("https://shopee.com.br/product/1/2", "shopee")
     assert foto == "https://down-br.img.susercontent.com/foto.jpg"
+
+
+def test_shopee_landing_espaco_tecnologia_nao_usa_banner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Short link de campanha (Espaço Tecnologia): banner não é foto do produto."""
+    from core import mirror_media
+    from worker.filters import pagina_de_campanha_shopee
+
+    html = (
+        "<!doctype html><html><head>"
+        "<title>Espaço Tecnologia | Shopee 2026</title>"
+        '<meta property="og:title" content="Espaço Tecnologia | Shopee 2026">'
+        '<meta property="og:type" content="website">'
+        '<meta property="og:image" content="https://down-br.img.susercontent.com/file/banner-azul">'
+        "</head></html>"
+    )
+    url = "https://s.shopee.com.br/gSGhQSpTg"
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text=html)
+
+    original = httpx.Client
+    monkeypatch.setattr(
+        httpx,
+        "Client",
+        lambda **kwargs: original(transport=httpx.MockTransport(handler), **kwargs),
+    )
+    mirror_media._landings_sem_produto.discard(url)
+    foto = imagem_do_link_produto(url, "shopee")
+    assert foto is None
+    assert mirror_media.pagina_landing_sem_produto(url)
+    assert titulo_pagina_visto(url) == "Espaço Tecnologia | Shopee 2026"
+    assert pagina_de_campanha_shopee(titulo_pagina_visto(url))
+    assert not pagina_de_campanha_shopee(
+        "Forno Electrolux 80L OE8EA: tecnologia e sabor na cozinha!"
+    )
 
 
 def _html_galeria(imagens: list[str], *, video: bool) -> str:

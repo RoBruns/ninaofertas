@@ -1,5 +1,11 @@
 # Roadmap de implementação
 
+## Espelho: short Shopee de campanha não vira oferta — 2026-12-08
+
+`s.shopee.com.br/…` que abre hub ("Espaço Tecnologia", `og:type=website`,
+sem galeria) saía com o título do item e o banner da campanha. Agora marca
+`skipped`/`produto_com_link_landing` (cupom explícito continua).
+
 ## Isolamento: link de afiliado não vaza entre contas — 2026-12-08
 
 Cache de `meli.la` (e Magalu/Amazon) era só por URL no processo do worker: o

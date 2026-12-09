@@ -15,6 +15,7 @@ from core.mirror_media import (
     ProdutoSomenteVideo,
     eh_logo_shopee,
     eh_loja_shopee,
+    pagina_landing_sem_produto,
     resolver_imagem_espelho,
     titulo_pagina_visto,
 )
@@ -415,21 +416,6 @@ def processar_pendentes() -> int:
                     logger.info(f"[espelho] adiando {item.id}: {motivo}")
                     continue
 
-                # Landing de cupom com título de produto (ex.: geladeira + link
-                # "Cupom de Desconto") engana: a foto é do item, o clique abre cupom.
-                pagina = titulo_pagina_visto(link_nicho.url)
-                if (
-                    pagina
-                    and filters.pagina_de_cupom(pagina)
-                    and not filters.mensagem_eh_cupom_espelho(titulo)
-                ):
-                    logger.info(
-                        f"[espelho] anúncio de produto com link de cupom; não envia {item.id}"
-                    )
-                    _marcar(item, "skipped", "produto_com_link_cupom")
-                    processados += 1
-                    continue
-
                 listen = session.get(Phone, item.listen_phone_id)
                 imagem: str | None = None
                 foto_resolvida = False
@@ -451,6 +437,11 @@ def processar_pendentes() -> int:
                     except ProdutoSomenteVideo:
                         somente_video = True
                         return
+                    # Landing/campanha (Espaço Tecnologia): não troca a foto via API —
+                    # o clique ainda abriria a campanha. O skip abaixo trata.
+                    if pagina_landing_sem_produto(link_nicho.url):
+                        imagem = None
+                        return
                     if eh_loja_shopee(link_nicho.loja, link_nicho.url) and (
                         not imagem or eh_logo_shopee(imagem)
                     ):
@@ -461,7 +452,35 @@ def processar_pendentes() -> int:
                             logger.info("[espelho] miniatura é o logo da Shopee; sem foto")
                         imagem = achada
 
+                # Busca a página antes do skip: o cache de título/landing só enche no fetch.
                 garantir_foto()
+                pagina = titulo_pagina_visto(link_nicho.url)
+                # Landing de cupom com título de produto (ex.: geladeira + link
+                # "Cupom de Desconto") engana: a foto é do item, o clique abre cupom.
+                if (
+                    pagina
+                    and filters.pagina_de_cupom(pagina)
+                    and not filters.mensagem_eh_cupom_espelho(titulo)
+                ):
+                    logger.info(
+                        f"[espelho] anúncio de produto com link de cupom; não envia {item.id}"
+                    )
+                    _marcar(item, "skipped", "produto_com_link_cupom")
+                    processados += 1
+                    continue
+                # Short Shopee de campanha ("Espaço Tecnologia") + título do forno:
+                # a foto/banner e o clique são da campanha, não do item.
+                if (
+                    pagina_landing_sem_produto(link_nicho.url)
+                    or (pagina and filters.pagina_de_campanha_shopee(pagina))
+                ) and not filters.mensagem_eh_cupom_espelho(titulo, pagina=pagina):
+                    logger.info(
+                        f"[espelho] anúncio de produto com link de campanha Shopee; "
+                        f"não envia {item.id}"
+                    )
+                    _marcar(item, "skipped", "produto_com_link_landing")
+                    processados += 1
+                    continue
                 if pagina and filters.titulo_de_vitrine(pagina):
                     logger.info(
                         "[espelho] título da página é da vitrine; mantendo o nome do anúncio"

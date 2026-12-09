@@ -653,6 +653,10 @@ _LOJAS_TITULO = {
     "shopee", "mercado", "livre", "magalu", "magazine", "luiza", "amazon", "meli",
 }
 _VITRINE_RE = re.compile(r"(?i)direto\s+do\s+estoque")
+# Campanha Shopee ("Espaço Tecnologia | Shopee 2026"), não o nome do item.
+_PAGINA_CAMPANHA_SHOPEE_RE = re.compile(
+    r"(?i)^\W*espa[cç]o\s+\w+(\s+\w+)?(\s*[|\-–].*)?$"
+)
 # Post/landing de cupom (não PDP). Só no começo do título — "use o cupom" em
 # produto real não casa.
 _TITULO_CUPOM_OFERTA_RE = re.compile(
@@ -686,6 +690,14 @@ def pagina_de_cupom(titulo: str | None) -> bool:
     """OG/título de landing de cupom (ex.: 'Cupons Diários'), não de produto."""
     limpo = limpar_titulo_pagina(titulo or "")
     return bool(limpo) and bool(_PAGINA_CUPOM_RE.search(limpo))
+
+
+def pagina_de_campanha_shopee(titulo: str | None) -> bool:
+    """OG de hub Shopee ('Espaço Tecnologia | Shopee'), não PDP do item."""
+    limpo = (titulo or "").strip()
+    if not limpo:
+        return False
+    return bool(_PAGINA_CAMPANHA_SHOPEE_RE.search(limpo))
 
 
 def mensagem_eh_cupom_espelho(

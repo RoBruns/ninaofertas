@@ -37,6 +37,17 @@ _OG_TITLE_RE_ALT = re.compile(
     re.IGNORECASE,
 )
 _titulos_pagina: dict[str, str] = {}
+# Short links de campanha Shopee ("Espaço Tecnologia"): og:type=website, sem galeria.
+_landings_sem_produto: set[str] = set()
+
+_OG_TYPE_RE = re.compile(
+    r'<meta[^>]+property=["\']og:type["\'][^>]+content=["\']([^"\']+)["\']',
+    re.IGNORECASE,
+)
+_OG_TYPE_RE_ALT = re.compile(
+    r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:type["\']',
+    re.IGNORECASE,
+)
 
 _OG_IMAGE_RE = re.compile(
     r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']',
@@ -337,6 +348,35 @@ def _lembrar_titulo_pagina(url: str, html: str) -> None:
             return
 
 
+def _extrair_og_type(html: str) -> str | None:
+    for regex in (_OG_TYPE_RE, _OG_TYPE_RE_ALT):
+        match = regex.search(html or "")
+        if match:
+            return match.group(1).strip().lower() or None
+    return None
+
+
+def _marcar_landing_sem_produto(url: str) -> None:
+    alvo = (url or "").strip()
+    if alvo:
+        _landings_sem_produto.add(alvo)
+
+
+def pagina_landing_sem_produto(url: str) -> bool:
+    """True quando o short link é campanha/vitrine Shopee, não PDP do item."""
+    return (url or "").strip() in _landings_sem_produto
+
+
+def _eh_landing_shopee(html: str, final_url: str, *, tem_galeria: bool) -> bool:
+    """Campanha tipo /m/espaco-tecnologia: OG website + banner, sem carrossel."""
+    path = (urlparse(final_url).path or "").lower()
+    if path.startswith("/m/"):
+        return True
+    if tem_galeria:
+        return False
+    return _extrair_og_type(html) == "website"
+
+
 def titulo_pagina_visto(url: str) -> str | None:
     return _titulos_pagina.get((url or "").strip())
 
@@ -370,6 +410,14 @@ def imagem_do_link_produto(url: str, loja: str | None = None) -> str | None:
     _lembrar_titulo_pagina(alvo, html)
     if _eh_shopee(loja, final):
         imagens, tem_video = _galeria_shopee(html)
+        tem_galeria = bool(imagens) or tem_video
+        if _eh_landing_shopee(html, final, tem_galeria=tem_galeria):
+            _marcar_landing_sem_produto(alvo)
+            logger.info(
+                "[espelho] link Shopee é landing/campanha (sem galeria de produto); "
+                "não usa o banner como foto"
+            )
+            return None
         if imagens or tem_video:
             foto = escolher_imagem_galeria(imagens, tem_video=tem_video)
             if foto:
