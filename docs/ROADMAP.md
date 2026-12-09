@@ -1,11 +1,12 @@
 # Roadmap de implementação
 
-## Espelho: prefere "Compre aqui" ao short de campanha — 2026-12-08
+## Espelho: Resgate aqui + Compre aqui (estilo Gio) — 2026-12-08
 
-Na Gio o cupom (`Resgate aqui` → Espaço Tecnologia) vem antes do
-`Compre aqui`. O espelho prioriza o link de compra; só marca
-`produto_com_link_landing` se o único short for hub (`/m/` ou
-"Espaço … | Shopee"). Short de PDP com `og:type=website` continua válido.
+Na Shopee a Gio manda cupom só com link (`Resgate aqui`), sem código. O
+parser tratava "RESGATE" como `{cupom}`. Agora: código digitável quando
+houver (ML); senão injeta "Resgate o cupom:" + short afiliado; `{url}` é o
+Compre aqui. Prioriza compra sobre resgate; hub sozinho ainda pode ser
+`produto_com_link_landing`.
 
 ## Isolamento: link de afiliado não vaza entre contas — 2026-12-08
 

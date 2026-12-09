@@ -102,9 +102,15 @@ def _oferta_template(
         parcelas, valor_parcela = None, None
         so_parcela = False
     codigo = filters.extrair_cupom_mensagem(body_text)
+    url_cupom = filters.extrair_link_resgate_cupom(body_text)
+    # Não confundir o short de compra com o de resgate.
+    if url_cupom and url_cupom.rstrip("/") == (url_origem or "").rstrip("/"):
+        url_cupom = None
+    if url_cupom and url_cupom.rstrip("/") == (url_afiliado or "").rstrip("/"):
+        url_cupom = None
     # Sem código digitável, ainda marca se a origem falou em cupom — preço depende disso.
     beneficio = None
-    if not codigo and filters.mensagem_menciona_cupom(body_text):
+    if not codigo and (url_cupom or filters.mensagem_menciona_cupom(body_text)):
         beneficio = "cupom_origem"
     return OfertaCapturada(
         nome=titulo[:_NOME_MAX],
@@ -116,6 +122,7 @@ def _oferta_template(
         sku=sku[:120],
         categoria="espelho",
         codigo_cupom=codigo,
+        url_cupom=url_cupom,
         beneficio=beneficio,
         imagem=imagem,
         parcelas=parcelas,
@@ -585,6 +592,29 @@ def processar_pendentes() -> int:
                             imagem=imagem,
                             pagina=pagina,
                         )
+                        # Link de resgate (campanha) também sai com afiliado da conta.
+                        if oferta.url_cupom and oferta.url_cupom != link_nicho.url:
+                            cupom_conv = affiliate.garantir_afiliado(
+                                link_nicho.loja,
+                                oferta.url_cupom,
+                                group_id=group_id,
+                                origin_url=oferta.url_cupom,
+                            )
+                            cupom_url = str(cupom_conv)
+                            cupom_sub = getattr(cupom_conv, "sub_id", None)
+                            precisa_sub = "shopee" in loja_l or "mercado" in loja_l
+                            if (
+                                affiliate.afiliado_pertence_ao_bot(cupom_conv, runtime)
+                                and affiliate.link_rastreado(link_nicho.loja, cupom_url)
+                                and (cupom_sub if precisa_sub else True)
+                            ):
+                                oferta.url_cupom = cupom_url
+                            else:
+                                logger.info(
+                                    f"[espelho] resgate sem afiliado; omite link de cupom "
+                                    f"{item.id}"
+                                )
+                                oferta.url_cupom = None
                         mensagem = formatter.montar_mensagem(oferta)
                         imagem_envio = imagem
                         teve_foto = True

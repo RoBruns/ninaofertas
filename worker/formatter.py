@@ -118,14 +118,20 @@ def _de_por(oferta: OfertaCapturada) -> str:
 
 
 def _injetar_cupom_antes_do_link(corpo: str, oferta: OfertaCapturada) -> str:
-    """Garante linha de cupom quando a origem trouxe código ou só a menção."""
+    """Garante linha de cupom: código digitável, ou link de resgate (estilo Gio)."""
     codigo = _cupom_digitavel(oferta.codigo_cupom)
+    url_cupom = (oferta.url_cupom or "").strip()
     if codigo:
         if codigo in corpo.upper():
             return corpo
         aviso = f"🎟️ Use o cupom: *{codigo}*"
+    elif url_cupom:
+        if url_cupom in corpo:
+            return corpo
+        # Sem código (Shopee): "Resgate o cupom" + link, não inventa *RESGATE*.
+        aviso = f"🎟️ Resgate o cupom:\n{url_cupom}"
     elif (oferta.beneficio or "").lower() == "cupom_origem":
-        if re.search(r"(?i)cupom", corpo):
+        if re.search(r"(?i)cupom|resgate", corpo):
             return corpo
         aviso = "🎟️ Oferta com cupom — use o código no checkout"
     else:
@@ -139,9 +145,15 @@ def _injetar_cupom_antes_do_link(corpo: str, oferta: OfertaCapturada) -> str:
 def _mensagem_curta(oferta: OfertaCapturada, template: str) -> str:
     """Substitui as variáveis; a linha cuja variável ficou vazia sai da mensagem."""
     codigo = _cupom_digitavel(oferta.codigo_cupom)
-    # Aviso genérico preenche {cupom} quando a origem falou em cupom sem código.
-    cupom_campo = codigo
-    if not cupom_campo and (oferta.beneficio or "").lower() == "cupom_origem":
+    url_cupom = (oferta.url_cupom or "").strip()
+    # Código digitável preenche {cupom}. Link de resgate NÃO — senão vira *RESGATE*
+    # e a linha "Use o cupom: *…*" engana; a injeção monta "Resgate o cupom".
+    cupom_campo = codigo or ""
+    if (
+        not cupom_campo
+        and not url_cupom
+        and (oferta.beneficio or "").lower() == "cupom_origem"
+    ):
         cupom_campo = "código no checkout"
     parcela_so = _parcela_e_o_preco(oferta)
     valores = {
@@ -149,7 +161,7 @@ def _mensagem_curta(oferta: OfertaCapturada, template: str) -> str:
         "nome": (oferta.nome or "").replace("*", "").replace("~", "").strip(),
         "preco": _preco_para_template(oferta),
         "de_por": _de_por(oferta),
-        "cupom": cupom_campo or "",
+        "cupom": cupom_campo,
         "loja": oferta.loja or "",
         "url": oferta.url or "",
         "hora": relogio.formatar_hora(oferta.capturado_em),

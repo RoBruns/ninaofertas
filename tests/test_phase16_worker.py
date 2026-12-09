@@ -107,7 +107,7 @@ def test_formatter_template_do_bot_sem_cupom_insere_codigo_antes_do_link(monkeyp
     monkeypatch.setattr(formatter, "load_filtros", lambda: {"mensagem_template": template})
     texto = formatter.montar_mensagem(_oferta(codigo_cupom="NINA10"))
     assert "✅ R$ 100" in texto and "100,00" not in texto
-    assert texto.index("Cupom: *NINA10*") < texto.index("https://")
+    assert texto.index("🎟️ Use o cupom: *NINA10*") < texto.index("https://")
     assert "⏰ 14:30" in texto
 
 

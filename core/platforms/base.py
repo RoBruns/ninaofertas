@@ -34,6 +34,8 @@ class OfertaCapturada:
     codigo_cupom: Optional[str] = None
     min_gasto: Optional[float] = None
     url_carrinho: Optional[str] = None
+    # Shopee/Gio: "Resgate aqui: https://…" (sem código digitável).
+    url_cupom: Optional[str] = None
     beneficio: Optional[str] = None
     validade: Optional[str] = None
     # URL original usada para gerar tracking; `url` continua sendo o offerLink

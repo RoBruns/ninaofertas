@@ -863,6 +863,21 @@ _CUPOM_DENY = frozenset(
         "INFORMADO",
         "CHEGAR",
         "VALOR",
+        # CTA da Gio ("Resgate aqui" / "Compre aqui"), não código digitável.
+        "RESGATE",
+        "RESGATAR",
+        "RESGATEAQUI",
+        "COMPRE",
+        "COMPRAR",
+        "PEGAR",
+        "PROMO",
+        "PROMOCAO",
+        "PROMOÇÃO",
+        "CLIQUE",
+        "CLICA",
+        "TOQUE",
+        "TOCA",
+        "ABAIXO",
     }
 )
 
@@ -1078,26 +1093,64 @@ def _sem_urls(texto: str) -> str:
     return re.sub(r"https?://\S+", " ", texto or "", flags=re.I)
 
 
+_CUPOM_CTA_LINK_RE = re.compile(
+    r"(?i)\b(?:resgate|compre|pegar(?:\s+promo(?:[cç][aã]o)?)?)\s+aqui\b"
+)
+
+
+def _tokens_cupom_na_cauda(cauda: str) -> list[str]:
+    """Códigos na cauda da keyword; para antes de CTA de link (Resgate/Compre)."""
+    if not cauda:
+        return []
+    pedaco = _CUPOM_CTA_LINK_RE.split(cauda, maxsplit=1)[0]
+    out: list[str] = []
+    for tok in _CUPOM_TOKEN_RE.findall(pedaco):
+        codigo = _cupom_espelho_ok(tok)
+        if codigo:
+            out.append(codigo)
+    return out
+
+
 def _candidatos_cupom(bloco: str) -> list[str]:
-    """Todos os códigos possíveis no bloco; preferir os que têm dígito."""
+    """Códigos digitáveis; só na linha do 'cupom' (ou na seguinte se for só o código).
+
+    Não varre título/produto: com dois shorts (resgate+compra) a janela antiga
+    puxava 'FORNO'/'INDU' e a Gio/Shopee virava *RESGATE*/*COMPRE*.
+    """
     limpo = _sem_urls(bloco)
     encontrados: list[str] = []
-    for match in _CUPOM_KW_RE.finditer(limpo):
-        # Até o fim da linha + um pouco — para antes de onde estava a URL.
-        cauda = limpo[match.end() : match.end() + 80]
-        # Corta no próximo "cupom"/"use" de outra frase longa.
-        for tok in _CUPOM_TOKEN_RE.findall(cauda):
-            codigo = _cupom_espelho_ok(tok)
+    linhas = limpo.splitlines()
+    for i, linha in enumerate(linhas):
+        for match in _CUPOM_KW_RE.finditer(linha):
+            encontrados.extend(_tokens_cupom_na_cauda(linha[match.end() :]))
+            if encontrados:
+                continue
+            # "Use o cupom 👇\nTECHVIP" — código sozinho na próxima linha.
+            for j in range(i + 1, min(i + 3, len(linhas))):
+                prox = linhas[j].strip()
+                if not prox:
+                    continue
+                if _CUPOM_CTA_LINK_RE.search(prox) or re.search(
+                    r"(?i)\b(?:de|por)\b|R\$|https?://", prox
+                ):
+                    break
+                so_codigo = _tokens_cupom_na_cauda(prox)
+                # Linha de código curto: evita engolir nome de produto.
+                if so_codigo and len(prox) <= 40:
+                    encontrados.extend(so_codigo)
+                    break
+                break
+        for match in _CUPOM_TICKET_RE.finditer(linha):
+            # "🎟️ Use o cupom" não é código; "🎟️ MEGA50" sim.
+            if _CUPOM_KW_RE.search(linha):
+                continue
+            codigo = _cupom_espelho_ok(match.group(1))
             if codigo:
                 encontrados.append(codigo)
-    for match in _CUPOM_TICKET_RE.finditer(limpo):
-        codigo = _cupom_espelho_ok(match.group(1))
-        if codigo:
-            encontrados.append(codigo)
-    for bruto in re.findall(r"\*([A-Za-z0-9\-]{4,16})\*", limpo):
-        codigo = _cupom_espelho_ok(bruto)
-        if codigo:
-            encontrados.append(codigo)
+        for bruto in re.findall(r"\*([A-Za-z0-9\-]{4,16})\*", linha):
+            codigo = _cupom_espelho_ok(bruto)
+            if codigo:
+                encontrados.append(codigo)
     # Dedup preservando ordem.
     vistos: set[str] = set()
     unicos: list[str] = []
@@ -1135,12 +1188,37 @@ def extrair_cupom_mensagem(texto: str) -> str | None:
             re.I,
         )
     ]
-    vizinhas: list[str] = []
+    idxs_viz: list[int] = []
+    vistos_idx: set[int] = set()
     for i in idxs_link:
         for j in range(max(0, i - 4), min(len(linhas), i + 5)):
-            vizinhas.append(linhas[j])
+            if j not in vistos_idx:
+                vistos_idx.add(j)
+                idxs_viz.append(j)
+    vizinhas = [linhas[j] for j in idxs_viz]
     for bloco in ("\n".join(vizinhas), texto_n):
         candidatos = _candidatos_cupom(bloco)
         if candidatos:
             return candidatos[0]
+    return None
+
+
+def extrair_link_resgate_cupom(texto: str) -> str | None:
+    """URL do 'Resgate aqui' / linha de cupom — distinto do 'Compre aqui'.
+
+    Na Gio a Shopee manda cupom só com link de campanha, sem código digitável.
+    """
+    from core.link_parser import detectar_loja
+
+    texto_n = _normalizar_espacos_espelho(texto)
+    for match in re.finditer(r"https?://[^\s<>\"'\)\]]+", texto_n or "", re.I):
+        url = match.group(0).rstrip(".,;:!?)】》\"'")
+        if not detectar_loja(url):
+            continue
+        inicio_linha = texto_n.rfind("\n", 0, match.start()) + 1
+        linha = texto_n[inicio_linha : match.start()].casefold()
+        if re.search(r"compre\s+aqui|pegar\s+promo|🛒", linha):
+            continue
+        if re.search(r"resgate|cupom|voucher|🎟️|🎫", linha):
+            return url
     return None

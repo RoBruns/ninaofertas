@@ -762,7 +762,7 @@ def test_parcela_nao_vira_preco_a_vista(monkeypatch) -> None:
 
 
 def test_extrair_cupom_formatos_da_origem() -> None:
-    from worker.filters import mensagem_menciona_cupom
+    from worker.filters import extrair_link_resgate_cupom, mensagem_menciona_cupom
 
     assert extrair_cupom_mensagem("Cupom Shopee: CASA20\nhttps://s.shopee.com.br/a") == "CASA20"
     assert extrair_cupom_mensagem("Use o cupom 👇\nTECHVIP\nhttps://meli.la/a") == "TECHVIP"
@@ -774,6 +774,53 @@ def test_extrair_cupom_formatos_da_origem() -> None:
     assert extrair_cupom_mensagem("tem cupom liberado\nhttps://meli.la/e") is None
     assert mensagem_menciona_cupom("Por R$ 179,50 + cupom\nhttps://meli.la/f")
     assert not mensagem_menciona_cupom("Por R$ 179,50\nhttps://meli.la/g")
+    # Gio/Shopee: "Resgate aqui" NÃO é código; o short de resgate é o cupom.
+    gio = (
+        "Indução Electrolux\n"
+        "🎟️ Use o cupom: R$100 OFF / Resgate aqui: https://s.shopee.com.br/40igdh0Cvm\n"
+        "🛒 Compre aqui: https://s.shopee.com.br/30q9GXNbOP\n"
+    )
+    assert extrair_cupom_mensagem(gio) is None
+    assert extrair_link_resgate_cupom(gio) == "https://s.shopee.com.br/40igdh0Cvm"
+    assert extrair_cupom_mensagem("🎟️ Use o cupom: RESGATE\nhttps://s.shopee.com.br/x") is None
+
+
+def test_formatter_resgate_cupom_shopee_estilo_gio(monkeypatch) -> None:
+    """Sem código digitável: injeta 'Resgate o cupom' + link; {url} é a compra."""
+    monkeypatch.setattr(
+        "worker.formatter.load_filtros",
+        lambda: {
+            "mensagem_template": (
+                "❤️‍🔥 *{nome}*\n\n✅ {de_por}\n🎟️ Use o cupom: *{cupom}*\n\n🛍️ {url}"
+            ),
+        },
+    )
+    body = (
+        "Forno Brastemp 84L Preto\n"
+        "De R$ 2.500 por R$ 2.244,98\n"
+        "🎟️ Use o cupom: R$100 OFF / Resgate aqui: https://s.shopee.com.br/cupom\n"
+        "🛒 Compre aqui: https://s.shopee.com.br/produto\n"
+    )
+    oferta = _oferta_template(
+        titulo="Forno Brastemp 84L Preto: receitas perfeitas todos os dias!",
+        loja="shopee",
+        url_afiliado="https://s.shopee.com.br/aff-produto",
+        url_origem="https://s.shopee.com.br/produto",
+        body_text=body,
+        sku="forno",
+        imagem=None,
+    )
+    assert oferta.codigo_cupom is None
+    assert oferta.url_cupom == "https://s.shopee.com.br/cupom"
+    # Simula conversão afiliada do short de resgate no caminho de envio.
+    oferta.url_cupom = "https://s.shopee.com.br/aff-cupom"
+    msg = formatter.montar_mensagem(oferta)
+    assert "*RESGATE*" not in msg
+    assert "Use o cupom:" not in msg
+    assert "🎟️ Resgate o cupom:\nhttps://s.shopee.com.br/aff-cupom" in msg
+    assert "https://s.shopee.com.br/aff-produto" in msg
+    assert msg.index("aff-cupom") < msg.index("aff-produto")
+    assert "2.244,98" in msg
 
 
 def test_modelos_reais_origem_preco_cupom_e_mensagem(monkeypatch) -> None:
