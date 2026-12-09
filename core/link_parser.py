@@ -55,6 +55,31 @@ def extrair_links_oferta(texto: str) -> list[LinkOferta]:
     return out
 
 
+def prioridade_link_espelho(texto: str, url: str) -> int:
+    """Menor = melhor. 'Compre aqui' antes de 'Resgate/cupom' (Gio manda os dois).
+
+    Só a linha do link: senão o 'cupom' da linha de cima pega o Compre aqui.
+    """
+    bruto = texto or ""
+    pos = bruto.find(url)
+    if pos < 0:
+        return 1
+    linha = bruto[max(0, pos - 120) : pos].rsplit("\n", 1)[-1].casefold()
+    if re.search(r"resgate|cupom|voucher|🎟️|🎫", linha):
+        return 2
+    if re.search(r"compre\s+aqui|pegar\s+promo|link\s+da\s+oferta|🛒", linha):
+        return 0
+    return 1
+
+
+def ordenar_links_espelho(texto: str, links: list[LinkOferta]) -> list[LinkOferta]:
+    """Mantém estável: compra → neutro → cupom/resgate."""
+    return sorted(
+        links,
+        key=lambda link: (prioridade_link_espelho(texto, link.url), links.index(link)),
+    )
+
+
 _LOJA_PARA_SLUG = {
     "mercado livre": "mercadolivre",
     "shopee": "shopee",

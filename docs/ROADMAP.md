@@ -1,10 +1,11 @@
 # Roadmap de implementação
 
-## Espelho: short Shopee de campanha não vira oferta — 2026-12-08
+## Espelho: prefere "Compre aqui" ao short de campanha — 2026-12-08
 
-`s.shopee.com.br/…` que abre hub ("Espaço Tecnologia", `og:type=website`,
-sem galeria) saía com o título do item e o banner da campanha. Agora marca
-`skipped`/`produto_com_link_landing` (cupom explícito continua).
+Na Gio o cupom (`Resgate aqui` → Espaço Tecnologia) vem antes do
+`Compre aqui`. O espelho prioriza o link de compra; só marca
+`produto_com_link_landing` se o único short for hub (`/m/` ou
+"Espaço … | Shopee"). Short de PDP com `og:type=website` continua válido.
 
 ## Isolamento: link de afiliado não vaza entre contas — 2026-12-08
 

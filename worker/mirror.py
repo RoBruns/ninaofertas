@@ -10,7 +10,11 @@ from sqlalchemy import select, update
 from core import db, relogio, repositories
 from core.config_provider import bots_ativos, load_filtros_runtime, usar_bot_runtime
 from core.credentials import platforms_with_usable_credentials
-from core.link_parser import extrair_links_oferta, loja_para_platform_slug
+from core.link_parser import (
+    extrair_links_oferta,
+    loja_para_platform_slug,
+    ordenar_links_espelho,
+)
 from core.mirror_media import (
     ProdutoSomenteVideo,
     eh_logo_shopee,
@@ -308,6 +312,8 @@ def processar_pendentes() -> int:
                     _marcar(item, "skipped", "sem_conta_loja")
                     processados += 1
                     continue
+                # Gio: cupom/resgate vem antes do "Compre aqui" — prioriza a compra.
+                links_ok = ordenar_links_espelho(item.body_text, links_ok)
                 titulo = filters.titulo_mensagem_espelho(item.body_text)
                 nome_nicho = " ".join(filters.linhas_uteis_espelho(item.body_text)) or titulo
                 passou_nicho = False

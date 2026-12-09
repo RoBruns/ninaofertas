@@ -1138,9 +1138,10 @@ def test_shopee_landing_espaco_tecnologia_nao_usa_banner(
 ) -> None:
     """Short link de campanha (Espaço Tecnologia): banner não é foto do produto."""
     from core import mirror_media
+    from core.link_parser import ordenar_links_espelho, extrair_links_oferta
     from worker.filters import pagina_de_campanha_shopee
 
-    html = (
+    html_campanha = (
         "<!doctype html><html><head>"
         "<title>Espaço Tecnologia | Shopee 2026</title>"
         '<meta property="og:title" content="Espaço Tecnologia | Shopee 2026">'
@@ -1148,10 +1149,20 @@ def test_shopee_landing_espaco_tecnologia_nao_usa_banner(
         '<meta property="og:image" content="https://down-br.img.susercontent.com/file/banner-azul">'
         "</head></html>"
     )
-    url = "https://s.shopee.com.br/gSGhQSpTg"
+    html_produto = (
+        "<!doctype html><html><head>"
+        '<meta property="og:title" content="Cooktop 4 Bocas Indução Electrolux Touch">'
+        '<meta property="og:type" content="website">'
+        '<meta property="og:image" content="https://down-br.img.susercontent.com/file/cooktop">'
+        "</head></html>"
+    )
+    url_campanha = "https://s.shopee.com.br/40igdh0Cvm"
+    url_produto = "https://s.shopee.com.br/30q9GXNbOP"
 
-    def handler(_request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, text=html)
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "40igdh0Cvm" in str(request.url):
+            return httpx.Response(200, text=html_campanha)
+        return httpx.Response(200, text=html_produto)
 
     original = httpx.Client
     monkeypatch.setattr(
@@ -1159,15 +1170,27 @@ def test_shopee_landing_espaco_tecnologia_nao_usa_banner(
         "Client",
         lambda **kwargs: original(transport=httpx.MockTransport(handler), **kwargs),
     )
-    mirror_media._landings_sem_produto.discard(url)
-    foto = imagem_do_link_produto(url, "shopee")
-    assert foto is None
-    assert mirror_media.pagina_landing_sem_produto(url)
-    assert titulo_pagina_visto(url) == "Espaço Tecnologia | Shopee 2026"
-    assert pagina_de_campanha_shopee(titulo_pagina_visto(url))
-    assert not pagina_de_campanha_shopee(
-        "Forno Electrolux 80L OE8EA: tecnologia e sabor na cozinha!"
+    mirror_media._landings_sem_produto.discard(url_campanha)
+    mirror_media._landings_sem_produto.discard(url_produto)
+
+    assert imagem_do_link_produto(url_campanha, "shopee") is None
+    assert mirror_media.pagina_landing_sem_produto(url_campanha)
+    assert titulo_pagina_visto(url_campanha) == "Espaço Tecnologia | Shopee 2026"
+    assert pagina_de_campanha_shopee(titulo_pagina_visto(url_campanha))
+
+    # PDP com og:type=website NÃO é campanha — usa a foto do produto.
+    assert imagem_do_link_produto(url_produto, "shopee") == (
+        "https://down-br.img.susercontent.com/file/cooktop"
     )
+    assert not mirror_media.pagina_landing_sem_produto(url_produto)
+
+    body = (
+        "Indução Electrolux\n"
+        "🎟️ Use o cupom: Resgate aqui: https://s.shopee.com.br/40igdh0Cvm\n"
+        "🛒 Compre aqui: https://s.shopee.com.br/30q9GXNbOP\n"
+    )
+    ordenados = ordenar_links_espelho(body, extrair_links_oferta(body))
+    assert [link.url for link in ordenados] == [url_produto, url_campanha]
 
 
 def _html_galeria(imagens: list[str], *, video: bool) -> str:

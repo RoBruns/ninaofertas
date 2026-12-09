@@ -367,14 +367,41 @@ def pagina_landing_sem_produto(url: str) -> bool:
     return (url or "").strip() in _landings_sem_produto
 
 
+def _titulo_og(html: str) -> str | None:
+    for regex in (_OG_TITLE_RE, _OG_TITLE_RE_ALT):
+        match = regex.search(html or "")
+        if match:
+            titulo = match.group(1).replace("&amp;", "&").strip()
+            if titulo:
+                return titulo
+    return None
+
+
+_TITULO_CAMPANHA_SHOPEE_RE = re.compile(
+    r"(?i)^\W*espa[cç]o\s+\w+(\s+\w+)?(\s*[|\-–].*)?$"
+)
+_TITULO_CUPOM_PAGINA_RE = re.compile(
+    r"(?i)cupons?\s+di[aá]rios?|daily\s+coupons?|voucher\s+offer|"
+    r"cupom\s+de\s+desconto|resgate\s+(?:o\s+)?cupom|coupon\s+center|"
+    r"central\s+de\s+cupons?"
+)
+
+
 def _eh_landing_shopee(html: str, final_url: str, *, tem_galeria: bool) -> bool:
-    """Campanha tipo /m/espaco-tecnologia: OG website + banner, sem carrossel."""
+    """Hub/campanha Shopee (/m/espaco-tecnologia), não o short do produto.
+
+    Short de PDP também vem com og:type=website sem galeria no UA do WhatsApp;
+    o que distingue a campanha é o caminho /m/ ou o título tipo 'Espaço … | Shopee'.
+    """
+    del tem_galeria  # galeria some no UA do WhatsApp; não serve de sinal sozinho
     path = (urlparse(final_url).path or "").lower()
     if path.startswith("/m/"):
         return True
-    if tem_galeria:
-        return False
-    return _extrair_og_type(html) == "website"
+    titulo = _titulo_og(html) or ""
+    return bool(
+        _TITULO_CAMPANHA_SHOPEE_RE.search(titulo)
+        or _TITULO_CUPOM_PAGINA_RE.search(titulo)
+    )
 
 
 def titulo_pagina_visto(url: str) -> str | None:
