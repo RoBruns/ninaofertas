@@ -117,8 +117,26 @@ def _de_por(oferta: OfertaCapturada) -> str:
     return f"Por {por}"
 
 
+def _bloco_url(oferta: OfertaCapturada) -> str:
+    """`{url}`: um link, ou Resgate + Compre rotulados (Shopee/Gio)."""
+    url = (oferta.url or "").strip()
+    url_cupom = (oferta.url_cupom or "").strip()
+    if url_cupom and url and url_cupom.rstrip("/") != url.rstrip("/"):
+        return (
+            f"🎟️ Resgate o cupom aqui:\n{url_cupom}\n\n"
+            f"🛍️ Compre aqui:\n{url}"
+        )
+    return url
+
+
+# Linha do template só com emoji decorativo + {url} — o bloco dual já traz os rótulos.
+_LINHA_SO_URL = re.compile(
+    r"^\s*(?:(?:🛍️|🛒|👉)\s*)?\{url\}\s*$",
+)
+
+
 def _injetar_cupom_antes_do_link(corpo: str, oferta: OfertaCapturada) -> str:
-    """Garante linha de cupom: código digitável, ou link de resgate (estilo Gio)."""
+    """Garante linha de cupom digitável ou menção; link de resgate já vai em {url}."""
     codigo = _cupom_digitavel(oferta.codigo_cupom)
     url_cupom = (oferta.url_cupom or "").strip()
     if codigo:
@@ -126,17 +144,15 @@ def _injetar_cupom_antes_do_link(corpo: str, oferta: OfertaCapturada) -> str:
             return corpo
         aviso = f"🎟️ Use o cupom: *{codigo}*"
     elif url_cupom:
-        if url_cupom in corpo:
-            return corpo
-        # Sem código (Shopee): "Resgate o cupom" + link, não inventa *RESGATE*.
-        aviso = f"🎟️ Resgate o cupom:\n{url_cupom}"
+        # Dual link já montado em _bloco_url — não empilhar de novo sob o 🛍️.
+        return corpo
     elif (oferta.beneficio or "").lower() == "cupom_origem":
         if re.search(r"(?i)cupom|resgate", corpo):
             return corpo
         aviso = "🎟️ Oferta com cupom — use o código no checkout"
     else:
         return corpo
-    url = oferta.url or ""
+    url = (oferta.url or "").strip()
     if url and url in corpo:
         return corpo.replace(url, f"{aviso}\n\n{url}", 1)
     return f"{corpo}\n\n{aviso}".strip()
@@ -146,8 +162,8 @@ def _mensagem_curta(oferta: OfertaCapturada, template: str) -> str:
     """Substitui as variáveis; a linha cuja variável ficou vazia sai da mensagem."""
     codigo = _cupom_digitavel(oferta.codigo_cupom)
     url_cupom = (oferta.url_cupom or "").strip()
-    # Código digitável preenche {cupom}. Link de resgate NÃO — senão vira *RESGATE*
-    # e a linha "Use o cupom: *…*" engana; a injeção monta "Resgate o cupom".
+    # Código digitável preenche {cupom}. Link de resgate NÃO — senão vira *RESGATE*;
+    # o bloco dual entra em {url} como "Resgate… / Compre…".
     cupom_campo = codigo or ""
     if (
         not cupom_campo
@@ -156,6 +172,7 @@ def _mensagem_curta(oferta: OfertaCapturada, template: str) -> str:
     ):
         cupom_campo = "código no checkout"
     parcela_so = _parcela_e_o_preco(oferta)
+    url_bloco = _bloco_url(oferta)
     valores = {
         # "*" e "~" no nome quebrariam o negrito do WhatsApp.
         "nome": (oferta.nome or "").replace("*", "").replace("~", "").strip(),
@@ -163,7 +180,7 @@ def _mensagem_curta(oferta: OfertaCapturada, template: str) -> str:
         "de_por": _de_por(oferta),
         "cupom": cupom_campo,
         "loja": oferta.loja or "",
-        "url": oferta.url or "",
+        "url": url_bloco,
         "hora": relogio.formatar_hora(oferta.capturado_em),
     }
     linhas = []
@@ -171,6 +188,10 @@ def _mensagem_curta(oferta: OfertaCapturada, template: str) -> str:
         # "R$ {preco}" + "12x de R$ 50" viraria "R$ 12x de R$ 50".
         if parcela_so:
             linha = re.sub(r"R\$\s*(?=\{preco\})", "", linha)
+        # "🛍️ {url}" + bloco dual viraria "🛍️ 🎟️ Resgate…"; troca a linha inteira.
+        if "\n" in url_bloco and _LINHA_SO_URL.match(linha):
+            linhas.append(url_bloco)
+            continue
         campos = _CAMPO.findall(linha)
         if any(campo in valores and not valores[campo] for campo in campos):
             continue
@@ -187,13 +208,26 @@ def _mensagem_legada(oferta: OfertaCapturada, template: str) -> str:
     preco_txt = _preco_para_template(oferta)
     if _parcela_e_o_preco(oferta):
         template = re.sub(r"R\$\s*\{preco\}", "{preco}", template)
+    url_bloco = _bloco_url(oferta)
+    # Mesmo caso do template curto: evita "👉 COMPRAR:\n🛍️ 🎟️ Resgate…".
+    if "\n" in url_bloco:
+        template = re.sub(
+            r"(?im)^(?:👉\s*)?(?:comprar|acessar|link)\s*:?\s*\n\{url\}",
+            "{url}",
+            template,
+        )
+        template = re.sub(
+            r"(?m)^(?:\s*(?:🛍️|🛒|👉)\s*)?\{url\}\s*$",
+            "{url}",
+            template,
+        )
     corpo = template.format(
         nome=_escape_template_field(oferta.nome),
         preco=preco_txt,
         preco_anterior=_preco_fmt(preco_anterior),
         desconto=round(desconto, 1),
         loja=_escape_template_field(oferta.loja or ""),
-        url=_escape_template_field(oferta.url),
+        url=_escape_template_field(url_bloco),
         hora=relogio.formatar_hora(oferta.capturado_em),
     )
     # Template legado não tem {cupom} — injeta quando a origem trouxe código/menção.

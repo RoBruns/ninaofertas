@@ -4,8 +4,9 @@
 
 Na Shopee a Gio manda cupom só com link (`Resgate aqui`), sem código. O
 parser tratava "RESGATE" como `{cupom}`. Agora: código digitável quando
-houver (ML); senão injeta "Resgate o cupom:" + short afiliado; `{url}` é o
-Compre aqui. Prioriza compra sobre resgate; hub sozinho ainda pode ser
+houver (ML); senão `{url}` vira o bloco rotulado
+`Resgate o cupom aqui` + `Compre aqui` (sem `🛍️` colado no resgate).
+Prioriza compra sobre resgate; hub sozinho ainda pode ser
 `produto_com_link_landing`.
 
 ## Isolamento: link de afiliado não vaza entre contas — 2026-12-08

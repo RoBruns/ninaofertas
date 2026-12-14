@@ -786,7 +786,7 @@ def test_extrair_cupom_formatos_da_origem() -> None:
 
 
 def test_formatter_resgate_cupom_shopee_estilo_gio(monkeypatch) -> None:
-    """Sem código digitável: injeta 'Resgate o cupom' + link; {url} é a compra."""
+    """Dois links: Resgate + Compre rotulados; sem *RESGATE* nem 🛍️ colado no cupom."""
     monkeypatch.setattr(
         "worker.formatter.load_filtros",
         lambda: {
@@ -817,10 +817,18 @@ def test_formatter_resgate_cupom_shopee_estilo_gio(monkeypatch) -> None:
     msg = formatter.montar_mensagem(oferta)
     assert "*RESGATE*" not in msg
     assert "Use o cupom:" not in msg
-    assert "🎟️ Resgate o cupom:\nhttps://s.shopee.com.br/aff-cupom" in msg
-    assert "https://s.shopee.com.br/aff-produto" in msg
+    assert "🛍️ 🎟️" not in msg
+    assert "🎟️ Resgate o cupom aqui:\nhttps://s.shopee.com.br/aff-cupom" in msg
+    assert "🛍️ Compre aqui:\nhttps://s.shopee.com.br/aff-produto" in msg
     assert msg.index("aff-cupom") < msg.index("aff-produto")
     assert "2.244,98" in msg
+    esperado = (
+        "❤️‍🔥 *Forno Brastemp 84L Preto: receitas perfeitas todos os dias!*\n\n"
+        "✅ Por *R$ 2.244,98*\n\n"
+        "🎟️ Resgate o cupom aqui:\nhttps://s.shopee.com.br/aff-cupom\n\n"
+        "🛍️ Compre aqui:\nhttps://s.shopee.com.br/aff-produto"
+    )
+    assert msg == esperado
 
 
 def test_modelos_reais_origem_preco_cupom_e_mensagem(monkeypatch) -> None:

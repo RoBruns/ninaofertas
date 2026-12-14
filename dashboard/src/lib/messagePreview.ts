@@ -1,6 +1,8 @@
 // Espelha worker/formatter.py (modelo curto): mesma substituição e a linha cuja
-// variável ficou vazia sai da mensagem. O modelo com {preco_anterior} usa o
-// caminho legado do worker; aqui ele só é substituído, para a prévia.
+// variável ficou vazia sai da mensagem. Dois links (resgate+compra) o worker
+// expande em {url}; a prévia do dashboard continua com um URL de exemplo.
+// O modelo com {preco_anterior} usa o caminho legado do worker; aqui ele só é
+// substituído, para a prévia.
 export const SHORT_MESSAGE_TEMPLATE = '◼️ *{nome}*\n\n💰 {de_por}\n🎟️ Use o cupom: *{cupom}*\n\n🛒 {url}'
 
 export const PREVIEW_EXAMPLE: Readonly<Record<string, string>> = {
