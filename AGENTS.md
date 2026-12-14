@@ -199,9 +199,11 @@ nina-worker (APScheduler) ──────────────── nina-
 - Fase 7b: as vendas do ML entram sem bot; falta atribuir pela etiqueta (`ml_tag`).
 - ML descoberta automática: HTML e `/highlights` bloqueados (ADR-035); envio via
   `content.produtos_meli` + bookmarklet até haver conta de vendedor ou outra fonte.
-- Espelho WhatsApp (ADR-036): o telefone com rótulo **Nina 1** é a escuta
- chumbada; todo bot ativo recebe a fila (sem toggle) → `mirror_captures` →
- `mirror_inbox` por bot → nicho/afiliado/freio → **template do bot** + foto
+- Espelho WhatsApp (ADR-036/047): o telefone com rótulo **Nina 1** é a escuta
+ chumbada. Bot sem `mirror.source_group_names` recebe a allowlist da plataforma
+ (até 3). Lista preenchida escuta só esses canais, mesmo fora dos 3, e não
+ entra na fila dos outros. `mirror_captures` → `mirror_inbox` por bot →
+ nicho/afiliado/freio → **template do bot** + foto
  da mensagem original (em memória via Evolution) ou CDN do produto + link
  afiliado (sem prefixo de origem) → envio no phone dele. Em produção:
  `PUBLIC_API_BASE_URL` + `EVOLUTION_WEBHOOK_SECRET` na API e no worker.

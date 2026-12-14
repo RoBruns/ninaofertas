@@ -1,5 +1,12 @@
 # Roadmap de implementação
 
+## Espelho: canal por bot — 2026-12-14
+
+Lista vazia na ficha do bot continua nos até 3 grupos da Plataforma → Espelho.
+Lista preenchida escuta só esses canais, mesmo fora dos 3, e não entra na fila
+dos outros bots. Salvar a ficha tira o pending que deixou de combinar. A Nina 1
+precisa estar no canal. ADR-047.
+
 ## Espelho: Resgate aqui + Compre aqui (estilo Gio) — 2026-12-08
 
 Na Shopee a Gio manda cupom só com link (`Resgate aqui`), sem código. O

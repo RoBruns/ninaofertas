@@ -646,11 +646,17 @@ def update_bot(
     bot.updated_at = datetime.now(timezone.utc)
     session.flush()
     if "settings" in changes:
+        from core.mirror_sources import allowlist_para_bot, pular_pending_do_bot
         from core.mirror_webhook import ensure_platform_listen_webhook
         from loguru import logger
 
+        subset = BotSettings.model_validate(bot.settings or {}).mirror.source_group_names
+        skipped = pular_pending_do_bot(session, bot.id, allowlist_para_bot(subset, session))
         webhook_status = ensure_platform_listen_webhook(session)
-        logger.info(f"Espelho webhook após salvar bot={bot.slug}: {webhook_status}")
+        logger.info(
+            f"Espelho webhook após salvar bot={bot.slug}: {webhook_status} "
+            f"pending_fora={skipped}"
+        )
     response = bot_response(session, bot)
     record_audit(
         session, admin, "bot", str(bot.id), "update", before, _audit(response), client_ip(request)
