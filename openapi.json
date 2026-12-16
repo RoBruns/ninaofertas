@@ -5054,6 +5054,16 @@
      "required": true
     },
     "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GroupResponse"
+        }
+       }
+      }
+     },
      "201": {
       "description": "Successful Response",
       "content": {
@@ -5130,16 +5140,6 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      }
-     },
-     "200": {
-      "description": "OK",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/GroupResponse"
         }
        }
       }
@@ -16334,6 +16334,601 @@
      }
     }
    }
+  },
+  "/api/content/bots": {
+   "get": {
+    "tags": [
+     "content"
+    ],
+    "summary": "List Content Bots",
+    "operationId": "list_content_bots_api_content_bots_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ContentBotResponse"
+         },
+         "title": "Response List Content Bots Api Content Bots Get"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Não autenticado",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "content"
+    ],
+    "summary": "Create Content Bot",
+    "operationId": "create_content_bot_api_content_bots_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ContentBotCreate"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ContentBotResponse"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Não autenticado",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Dados inválidos",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/content/bots/{bot_id}": {
+   "get": {
+    "tags": [
+     "content"
+    ],
+    "summary": "Get Content Bot",
+    "operationId": "get_content_bot_api_content_bots__bot_id__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "bot_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Bot Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ContentBotResponse"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Não autenticado",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Dados inválidos",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "content"
+    ],
+    "summary": "Update Content Bot",
+    "operationId": "update_content_bot_api_content_bots__bot_id__patch",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "bot_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Bot Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ContentBotUpdate"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ContentBotResponse"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Não autenticado",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Dados inválidos",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/content/bots/{bot_id}/credentials": {
+   "put": {
+    "tags": [
+     "content"
+    ],
+    "summary": "Put Content Credentials",
+    "operationId": "put_content_credentials_api_content_bots__bot_id__credentials_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "bot_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Bot Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ContentCredentialWrite"
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "401": {
+      "description": "Não autenticado",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Dados inválidos",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/content/jobs": {
+   "get": {
+    "tags": [
+     "content"
+    ],
+    "summary": "List Jobs",
+    "operationId": "list_jobs_api_content_jobs_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "content_bot_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "uuid"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Content Bot Id"
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "default": 1,
+       "title": "Page"
+      }
+     },
+     {
+      "name": "page_size",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 200,
+       "default": 50,
+       "title": "Page Size"
+      }
+     },
+     {
+      "name": "sort",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "-created_at",
+       "title": "Sort"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PaginatedResponse_ContentJobResponse_"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Não autenticado",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Dados inválidos",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/content/jobs/{job_id}/approve": {
+   "post": {
+    "tags": [
+     "content"
+    ],
+    "summary": "Approve Job",
+    "operationId": "approve_job_api_content_jobs__job_id__approve_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Job Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ContentJobResponse"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Não autenticado",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Dados inválidos",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/content/jobs/{job_id}/reject": {
+   "post": {
+    "tags": [
+     "content"
+    ],
+    "summary": "Reject Job",
+    "operationId": "reject_job_api_content_jobs__job_id__reject_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Job Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ContentJobResponse"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Não autenticado",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Dados inválidos",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/content/jobs/{job_id}/download": {
+   "get": {
+    "tags": [
+     "content"
+    ],
+    "summary": "Download Job",
+    "operationId": "download_job_api_content_jobs__job_id__download_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Job Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     },
+     "401": {
+      "description": "Não autenticado",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Dados inválidos",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/content/media/{token}": {
+   "get": {
+    "tags": [
+     "content"
+    ],
+    "summary": "Public Media",
+    "operationId": "public_media_api_content_media__token__get",
+    "parameters": [
+     {
+      "name": "token",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Token"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Dados inválidos",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
@@ -18176,13 +18771,13 @@
      },
      "max_cupons_por_dia": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Max Cupons Por Dia",
       "default": 2
      },
      "intervalo_cupom_minutos": {
       "type": "integer",
-      "minimum": 15.0,
+      "minimum": 15,
       "title": "Intervalo Cupom Minutos",
       "default": 90
      },
@@ -18205,7 +18800,7 @@
      },
      "baseline_ciclos": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Baseline Ciclos",
       "default": 5
      },
@@ -18968,19 +19563,19 @@
     "properties": {
      "preco_minimo": {
       "type": "number",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Preco Minimo",
       "default": 20
      },
      "preco_maximo": {
       "type": "number",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Preco Maximo",
       "default": 5000
      },
      "desconto_minimo": {
       "type": "number",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Desconto Minimo",
       "default": 15
      },
@@ -19035,7 +19630,7 @@
      },
      "max_vendas": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Max Vendas",
       "default": 20
      },
@@ -19066,20 +19661,20 @@
      },
      "relevancia_minima": {
       "type": "number",
-      "maximum": 1.0,
-      "minimum": 0.0,
+      "maximum": 1,
+      "minimum": 0,
       "title": "Relevancia Minima",
       "default": 0.6
      },
      "min_vendas": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Min Vendas",
       "default": 100
      },
      "comissao_minima_reais": {
       "type": "number",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Comissao Minima Reais",
       "default": 0
      },
@@ -19097,7 +19692,7 @@
      },
      "max_idade_oferta_horas": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Max Idade Oferta Horas",
       "default": 0
      },
@@ -19223,7 +19818,7 @@
       "anyOf": [
        {
         "type": "integer",
-        "minimum": 0.0
+        "minimum": 0
        },
        {
         "type": "null"
@@ -19462,7 +20057,7 @@
       "anyOf": [
        {
         "type": "integer",
-        "minimum": 0.0
+        "minimum": 0
        },
        {
         "type": "null"
@@ -20353,62 +20948,62 @@
     "properties": {
      "max_ofertas_por_ciclo": {
       "type": "integer",
-      "minimum": 1.0,
+      "minimum": 1,
       "title": "Max Ofertas Por Ciclo",
       "default": 1
      },
      "intervalo_minutos_entre_ofertas": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Intervalo Minutos Entre Ofertas",
       "default": 5
      },
      "max_ofertas_por_rajada": {
       "type": "integer",
-      "minimum": 1.0,
+      "minimum": 1,
       "title": "Max Ofertas Por Rajada",
       "default": 3
      },
      "janela_rajada_minutos": {
       "type": "integer",
-      "minimum": 1.0,
+      "minimum": 1,
       "title": "Janela Rajada Minutos",
       "default": 15
      },
      "pausa_entre_rajadas_minutos": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Pausa Entre Rajadas Minutos",
       "default": 35
      },
      "max_ofertas_por_hora": {
       "type": "integer",
-      "minimum": 1.0,
+      "minimum": 1,
       "title": "Max Ofertas Por Hora",
       "default": 6
      },
      "max_ofertas_por_dia": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Max Ofertas Por Dia",
       "default": 80
      },
      "max_ofertas_globais_por_hora": {
       "type": "integer",
-      "minimum": 1.0,
+      "minimum": 1,
       "title": "Max Ofertas Globais Por Hora",
       "default": 8
      },
      "max_ofertas_globais_por_dia": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Max Ofertas Globais Por Dia",
       "default": 90
      },
      "dedup_horas_produto": {
       "type": "integer",
-      "maximum": 168.0,
-      "minimum": 1.0,
+      "maximum": 168,
+      "minimum": 1,
       "title": "Dedup Horas Produto",
       "default": 24
      }
@@ -21098,17 +21693,17 @@
     "properties": {
      "max_bots": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Max Bots"
      },
      "max_phones": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Max Phones"
      },
      "max_groups": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Max Groups"
      }
     },
@@ -21359,7 +21954,7 @@
      },
      "position": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Position"
      }
     },
@@ -21683,7 +22278,7 @@
     "properties": {
      "check_interval": {
       "type": "integer",
-      "minimum": 1.0,
+      "minimum": 1,
       "title": "Check Interval",
       "default": 60
      },
@@ -22434,7 +23029,7 @@
      },
      "position": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Position"
      }
     },
@@ -22703,7 +23298,7 @@
       "anyOf": [
        {
         "type": "integer",
-        "minimum": 0.0
+        "minimum": 0
        },
        {
         "type": "null"
@@ -22766,7 +23361,7 @@
       "anyOf": [
        {
         "type": "integer",
-        "minimum": 0.0
+        "minimum": 0
        },
        {
         "type": "null"
@@ -23460,6 +24055,381 @@
     "additionalProperties": false,
     "type": "object",
     "title": "UserUpdate"
+   },
+   "ContentBotSettings": {
+    "properties": {
+     "provider": {
+      "type": "string",
+      "enum": [
+       "agnes",
+       "zhipu",
+       "stub"
+      ],
+      "default": "stub",
+      "title": "Provider"
+     },
+     "model": {
+      "type": "string",
+      "default": "stub-local",
+      "title": "Model"
+     },
+     "aspect_ratio": {
+      "type": "string",
+      "enum": [
+       "9:16",
+       "1:1",
+       "16:9"
+      ],
+      "default": "9:16",
+      "title": "Aspect Ratio"
+     },
+     "watermark_text": {
+      "type": "string",
+      "maxLength": 80,
+      "default": "",
+      "title": "Watermark Text"
+     },
+     "base_prompt": {
+      "type": "string",
+      "maxLength": 2000,
+      "title": "Base Prompt"
+     },
+     "seconds": {
+      "type": "integer",
+      "minimum": 4,
+      "maximum": 12,
+      "default": 5,
+      "title": "Seconds"
+     }
+    },
+    "type": "object",
+    "title": "ContentBotSettings"
+   },
+   "ContentBotResponse": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "slug": {
+      "type": "string",
+      "title": "Slug"
+     },
+     "status": {
+      "type": "string",
+      "title": "Status"
+     },
+     "source_bot_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Source Bot Id"
+     },
+     "settings": {
+      "$ref": "#/components/schemas/ContentBotSettings"
+     },
+     "has_api_key": {
+      "type": "boolean",
+      "title": "Has Api Key"
+     },
+     "api_key_fingerprint": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Api Key Fingerprint"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     },
+     "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Updated At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "slug",
+     "status",
+     "source_bot_id",
+     "settings",
+     "has_api_key",
+     "api_key_fingerprint",
+     "created_at",
+     "updated_at"
+    ],
+    "title": "ContentBotResponse"
+   },
+   "ContentBotCreate": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "title": "Name"
+     },
+     "slug": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "title": "Slug"
+     },
+     "source_bot_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Source Bot Id"
+     },
+     "settings": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ContentBotSettings"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Settings"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "slug",
+     "source_bot_id"
+    ],
+    "title": "ContentBotCreate"
+   },
+   "ContentBotUpdate": {
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "slug": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slug"
+     },
+     "source_bot_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Bot Id"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "active",
+         "paused"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     },
+     "settings": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ContentBotSettings"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Settings"
+     }
+    },
+    "type": "object",
+    "title": "ContentBotUpdate"
+   },
+   "ContentCredentialWrite": {
+    "properties": {
+     "value": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000,
+      "title": "Value"
+     }
+    },
+    "type": "object",
+    "required": [
+     "value"
+    ],
+    "title": "ContentCredentialWrite"
+   },
+   "ContentJobResponse": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "content_bot_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Content Bot Id"
+     },
+     "source_bot_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Source Bot Id"
+     },
+     "product_key": {
+      "type": "string",
+      "title": "Product Key"
+     },
+     "product_type": {
+      "type": "string",
+      "title": "Product Type"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "aspect_ratio": {
+      "type": "string",
+      "title": "Aspect Ratio"
+     },
+     "provider": {
+      "type": "string",
+      "title": "Provider"
+     },
+     "model": {
+      "type": "string",
+      "title": "Model"
+     },
+     "status": {
+      "type": "string",
+      "title": "Status"
+     },
+     "error_message": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Message"
+     },
+     "has_video": {
+      "type": "boolean",
+      "title": "Has Video"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     },
+     "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Updated At"
+     },
+     "completed_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Completed At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "content_bot_id",
+     "source_bot_id",
+     "product_key",
+     "product_type",
+     "title",
+     "aspect_ratio",
+     "provider",
+     "model",
+     "status",
+     "error_message",
+     "has_video",
+     "created_at",
+     "updated_at",
+     "completed_at"
+    ],
+    "title": "ContentJobResponse"
+   },
+   "PaginatedResponse_ContentJobResponse_": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ContentJobResponse"
+      },
+      "type": "array",
+      "title": "Items"
+     },
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     },
+     "page": {
+      "type": "integer",
+      "title": "Page"
+     },
+     "page_size": {
+      "type": "integer",
+      "title": "Page Size"
+     }
+    },
+    "type": "object",
+    "required": [
+     "items",
+     "total",
+     "page",
+     "page_size"
+    ],
+    "title": "PaginatedResponse_ContentJobResponse_"
    }
   },
   "securitySchemes": {

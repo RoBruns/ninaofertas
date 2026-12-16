@@ -872,6 +872,21 @@ Cupom continua com o card impresso, que é a imagem dele.
 `GET /api/p/{token}` permanece só para os links que já saíram com o endereço
 da prévia. Mensagem nova não usa esse endereço.
 
+## ADR-048 — Produção de Conteúdo (vídeos curtos com IA)
+**Data:** 2026-12-15 · **Status:** aceita · **Decisor:** dono
+
+O Espelho envia ofertas no WhatsApp; falta uma esteira de **vídeo curto** do
+mesmo produto para redes. ContentBot é entidade nova (`content_bots`), ligada
+a um bot do Espelho (`source_bot_id`) cuja `mirror_inbox` alimenta a seleção
+(até 3/dia, ontem→hoje, sem repetir item nem tipo em 3 dias).
+
+Provedores free: Agnes `agnes-video-2.5-flash` (promo Angel User) e Zhipu
+`cogvideox-flash`, mais stub local. Camada `VideoProvider`; **nunca** fallback
+automático para modelo pago. Se a promo Agnes passar a cobrar, o job fica
+`error` (`promo_ou_cobranca`). Fidelidade ao anúncio: só image-to-video com
+foto do produto; sem foto, não gera. Chave cifrada write-only. MP4 baixado para
+`data/content_videos`. Worker `content.ciclo` separado do `mirror.ciclo`.
+
 ## ADR-047 — Origem do espelho escolhida por bot
 **Data:** 2026-12-14 · **Status:** aceita · **Decisor:** dono
 

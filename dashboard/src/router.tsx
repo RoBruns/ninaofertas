@@ -16,6 +16,8 @@ import { FontesEspelho } from './pages/v3/FontesEspelho'
 import { RadarCupons } from './pages/v3/RadarCupons'
 import { VipPedidos } from './pages/v3/VipPedidos'
 import { MonitorPreco } from './pages/v3/MonitorPreco'
+import { ContentProduction } from './pages/content/ContentProduction'
+import { ContentBotDetail } from './pages/content/ContentBotDetail'
 
 export const router = createBrowserRouter([
   { path: '/login', element: <Login /> },
@@ -28,6 +30,8 @@ export const router = createBrowserRouter([
           { index: true, element: <HomeDecisions /> },
           { path: 'ofertas', element: <OfertasCatalogo /> },
           { path: 'esteira', element: <Esteira /> },
+          { path: 'conteudo', element: <ContentProduction /> },
+          { path: 'conteudo/:id', element: <ContentBotDetail /> },
           { path: 'bots', element: <Bots /> },
           { path: 'bots/:id', element: <BotDetail /> },
           { path: 'fontes', element: <FontesEspelho /> },

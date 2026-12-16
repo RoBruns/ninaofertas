@@ -16,7 +16,16 @@ from core.alerts import cleanup_events, detect_alerts
 from core.config_provider import bots_ativos, usar_bot_runtime
 from core.sales_sync import sync_all_active_accounts
 from core.settings import settings
-from worker import commands, feed_sources, mirror, monitor, price_monitors, promo_instagram, telemetry
+from worker import (
+    commands,
+    content_production,
+    feed_sources,
+    mirror,
+    monitor,
+    price_monitors,
+    promo_instagram,
+    telemetry,
+)
 from worker.channels import canais_ativos
 from worker.logger import logger
 
@@ -199,6 +208,16 @@ def _registrar_jobs(scheduler: BackgroundScheduler) -> None:
         minutes=30,
         next_run_time=agora + timedelta(minutes=3),
         id="price-monitors",
+        max_instances=1,
+        coalesce=True,
+    )
+    # Produção de Conteúdo — vídeos IA (não misturar com mirror.ciclo).
+    scheduler.add_job(
+        content_production.ciclo,
+        "interval",
+        seconds=45,
+        next_run_time=agora + timedelta(seconds=40),
+        id="content-production",
         max_instances=1,
         coalesce=True,
     )
