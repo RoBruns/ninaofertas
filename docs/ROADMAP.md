@@ -1,21 +1,10 @@
 # Roadmap de implementação
 
-## Produção de Conteúdo (vídeos IA) — 2026-12-15
+## Filtros do espelho (termos) — 2026-12-16
 
-Aba `/conteudo`: ContentBot ligado a um bot do Espelho. Até 3 vídeos/dia
-(ontem→hoje), sem repetir item/tipo. Provedores Agnes Flash, Zhipu Flash e
-stub. Aprovação manual + download. Sem auto-upgrade para modelo pago. ADR-048.
-Branch `feat/producao-conteudo` (em cima de origem por bot).
-Verificado: `worker/mirror.py` intocado; ruff nos módulos novos; dashboard
-lint/test/build OK; `openapi.json` + `gen:api`. Suíte pytest local bloqueada
-(venv Python 3.12 trava nesta máquina).
-
-## Espelho: canal por bot — 2026-12-14
-
-Lista vazia na ficha do bot continua nos até 3 grupos da Plataforma → Espelho.
-Lista preenchida escuta só esses canais, mesmo fora dos 3, e não entra na fila
-dos outros bots. Salvar a ficha tira o pending que deixou de combinar. A Nina 1
-precisa estar no canal. ADR-047.
+Labels na ficha do bot: nicho do espelho vs termos de busca (scraper).
+Dedupe sem acento no save; termos &lt; 3 letras ignorados; 3 letras com borda
+direita. Texto do nicho sem corte em 200 chars. Skip loga “nenhum termo casou”.
 
 ## Espelho: Resgate aqui + Compre aqui (estilo Gio) — 2026-12-08
 

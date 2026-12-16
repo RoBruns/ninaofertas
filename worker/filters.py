@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 from typing import NamedTuple
-from unicodedata import combining, normalize
+from unicodedata import normalize
 
 from core.platforms.base import OfertaCapturada
 from worker.ranking import comissao_estimada_reais
@@ -247,15 +247,31 @@ _BOMBA_NAO_AUTO = (
 )
 
 
-def _contem_alguma(texto: str, termos: list[str]) -> bool:
-    def sem_acento(valor: str) -> str:
-        return "".join(char for char in normalize("NFD", valor.lower()) if not combining(char))
+def _contem_alguma(texto: str, termos: list[str]) -> str | None:
+    """Primeiro termo que casa, ou None.
+
+    Borda à esquerda sempre. Termos com 3 letras (após normalizar) também exigem
+    borda à direita — evita `ar`/`top` dentro de palavra. A partir de 4 letras
+    mantém prefixo (`panela`→`panelas`, `natal`→`natalina`).
+    """
+    from core.filter_terms import TERM_MIN_LEN, sem_acento
 
     texto_lower = sem_acento(texto)
-    return any(
-        re.search(r"(?<![a-z0-9])" + re.escape(sem_acento(termo)), texto_lower)
-        for termo in termos
-    )
+    for termo in termos:
+        limpo = " ".join((termo or "").split()).strip()
+        if not limpo:
+            continue
+        chave = sem_acento(limpo)
+        if len(chave) < TERM_MIN_LEN:
+            continue
+        escaped = re.escape(chave)
+        if len(chave) <= 3:
+            padrao = rf"(?<![a-z0-9]){escaped}(?![a-z0-9])"
+        else:
+            padrao = rf"(?<![a-z0-9]){escaped}"
+        if re.search(padrao, texto_lower):
+            return limpo
+    return None
 
 
 def _bomba_dagua_ok_no_auto(nome: str) -> bool:
@@ -368,16 +384,12 @@ def _eh_conteudo_infantil(nome: str, filtros: dict) -> bool:
             not in {"brinquedo", "brinquedos", "toy", "toys", "lego", "boneco", "boneca", "pelúcia", "pelucia"}
         ]
 
-    return _contem_alguma(nome, bloqueios)
+    return _contem_alguma(nome, bloqueios) is not None
 
 
 def _fora_do_foco(nome: str, filtros: dict) -> bool:
     termos = filtros.get("bloquear_produtos") or list(_BLOQUEIO_AUTO_PADRAO)
-    return _contem_alguma(nome, termos)
-
-
-def _nome_do_nicho(nome: str, termos: list[str]) -> bool:
-    return _contem_alguma(nome, termos)
+    return _contem_alguma(nome, termos) is not None
 
 
 def passa_nos_filtros(oferta: OfertaCapturada, filtros: dict) -> tuple[bool, str]:
@@ -493,7 +505,7 @@ def passa_nos_filtros(oferta: OfertaCapturada, filtros: dict) -> tuple[bool, str
         and oferta.loja.lower() == "mercado livre"
         and oferta.origem_categoria_meli
     )
-    if not dispensa_nicho_ml and termos_nicho and not _nome_do_nicho(oferta.nome, termos_nicho):
+    if not dispensa_nicho_ml and termos_nicho and not _contem_alguma(oferta.nome, termos_nicho):
         n = oferta.nome.lower().replace("á", "a")
         bomba_auto = (
             filtros.get("nicho") == "auto"
@@ -502,7 +514,7 @@ def passa_nos_filtros(oferta: OfertaCapturada, filtros: dict) -> tuple[bool, str
             and _bomba_dagua_ok_no_auto(oferta.nome)
         )
         if not bomba_auto:
-            return False, "fora do nicho do grupo"
+            return False, "fora do nicho do grupo (nenhum termo casou)"
 
     produtos_especificos = filtros.get("produtos_especificos")
     if produtos_especificos and not _contem_alguma(oferta.nome, produtos_especificos):
@@ -534,16 +546,20 @@ def passa_filtros_espelho(oferta: OfertaCapturada, filtros: dict) -> tuple[bool,
         or filtros.get("termos_peca")
         or list(_FOCO_CASA_PADRAO)
     )
-    if termos_nicho and not _nome_do_nicho(oferta.nome, termos_nicho):
-        n = oferta.nome.lower().replace("á", "a")
-        bomba_auto = (
-            filtros.get("nicho") == "auto"
-            and "bomba" in n
-            and "agua" in n
-            and _bomba_dagua_ok_no_auto(oferta.nome)
-        )
-        if not bomba_auto:
-            return False, "fora do nicho do grupo"
+    if termos_nicho:
+        casou = _contem_alguma(oferta.nome, termos_nicho)
+        if not casou:
+            n = oferta.nome.lower().replace("á", "a")
+            bomba_auto = (
+                filtros.get("nicho") == "auto"
+                and "bomba" in n
+                and "agua" in n
+                and _bomba_dagua_ok_no_auto(oferta.nome)
+            )
+            if not bomba_auto:
+                return False, "fora do nicho do grupo (nenhum termo casou)"
+        else:
+            return True, f"nicho:{casou}"
     return True, ""
 
 
