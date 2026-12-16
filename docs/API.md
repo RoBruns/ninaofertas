@@ -275,6 +275,24 @@ Escritas seguem `limit_authenticated_write`. Auditorias: `create_test`, `import_
 duplicados, usados como origem/destino nem executar `run-now`. DELETE de teste é recusado:
 use archive. Duplicação mantém `is_test`. O worker relê o banco após TTL de 30 segundos.
 
+## Produção de Conteúdo (ADR-048)
+
+Bots de vídeo (`content_bots`) ligados a um bot do Espelho. Chave de API
+write-only (AES-GCM). Jobs em `content_video_jobs`; download só com status
+`approved`. Worker `content.ciclo` (não o espelho).
+
+| Método | Rota | Notas |
+|---|---|---|
+| GET | `/content/bots` | Lista da conta |
+| POST | `/content/bots` | Admin; cria `paused` |
+| GET/PATCH | `/content/bots/{id}` | PATCH settings/status; ativar (não-stub) exige chave |
+| PUT | `/content/bots/{id}/credentials` | 204; só fingerprint na auditoria |
+| GET | `/content/jobs` | Paginação; filtro `content_bot_id`, `status` |
+| POST | `/content/jobs/{id}/approve` | Só `pending` com arquivo |
+| POST | `/content/jobs/{id}/reject` | Só `pending` |
+| GET | `/content/jobs/{id}/download` | Só `approved` → MP4 |
+| GET | `/content/media/{token}` | URL temporária da foto (Agnes); sem JWT |
+
 ## Métricas
 
 ```

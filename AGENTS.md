@@ -207,6 +207,9 @@ nina-worker (APScheduler) ──────────────── nina-
  da mensagem original (em memória via Evolution) ou CDN do produto + link
  afiliado (sem prefixo de origem) → envio no phone dele. Em produção:
  `PUBLIC_API_BASE_URL` + `EVOLUTION_WEBHOOK_SECRET` na API e no worker.
+- Produção de Conteúdo (ADR-048): `content_bots` + `content_video_jobs`; worker
+ `content.ciclo` (não misturar com o espelho). Provedores free Agnes/Zhipu +
+ stub; chave cifrada; MP4 em `data/content_videos`; aprovação no dashboard.
 - Amazon: busca pública cai em verificação de robô em datacenter; etiqueta-only.
 - Revisão final de segurança e E2E (fase 14).
 

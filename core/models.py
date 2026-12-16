@@ -40,6 +40,27 @@ TIMESTAMPTZ = DateTime(timezone=True)
 MONEY = Numeric(14, 2)
 PERCENTAGE = Numeric(7, 4)
 
+# Literais SQL/ORM repetidos (Sonar S1192).
+PG_GEN_RANDOM_UUID = "gen_random_uuid()"
+PG_NOW = "now()"
+PG_JSON_EMPTY = "'{}'::jsonb"
+PG_STATUS_ACTIVE = "'active'"
+PG_STATUS_PENDING = "'pending'"
+FK_TENANTS_ID = "tenants.id"
+FK_USERS_ID = "users.id"
+FK_PLATFORMS_ID = "platforms.id"
+FK_PLATFORM_ACCOUNTS_ID = "platform_accounts.id"
+FK_NICHES_ID = "niches.id"
+FK_PHONES_ID = "phones.id"
+FK_BOTS_ID = "bots.id"
+FK_GROUPS_ID = "groups.id"
+FK_CAMPAIGNS_ID = "campaigns.id"
+FK_OFERTAS_ID = "ofertas.id"
+FK_TASK_CARDS_ID = "task_cards.id"
+ON_DELETE_SET_NULL = "SET NULL"
+IX_CREATED_AT_DESC = "created_at DESC"
+CASCADE_ALL_DELETE_ORPHAN = "all, delete-orphan"
+
 
 class Base(DeclarativeBase):
     pass
@@ -48,19 +69,19 @@ class Base(DeclarativeBase):
 class Tenant(Base):
     __tablename__ = "tenants"
     __table_args__ = (CheckConstraint("status IN ('active', 'suspended')", name="ck_tenants_status"),)
-    id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()"))
+    id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID))
     name: Mapped[str] = mapped_column(Text)
     is_internal: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
-    status: Mapped[str] = mapped_column(Text, server_default=text("'active'"))
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    status: Mapped[str] = mapped_column(Text, server_default=text(PG_STATUS_ACTIVE))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
 
 
 class User(Base):
     __tablename__ = "users"
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
-    tenant_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"), index=True)
+    tenant_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID), index=True)
     is_platform_admin: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     tenant: Mapped[Tenant] = relationship(lazy="joined")
     email: Mapped[str] = mapped_column(CITEXT_TYPE, unique=True)
@@ -70,7 +91,7 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     session_version: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     last_login_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
 
 
 class Plan(Base):
@@ -79,15 +100,15 @@ class Plan(Base):
         CheckConstraint("interval IN ('month', 'year')", name="ck_plans_interval"),
         CheckConstraint("price >= 0", name="ck_plans_price"),
     )
-    id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()"))
+    id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID))
     code: Mapped[str] = mapped_column(Text, unique=True)
     name: Mapped[str] = mapped_column(Text)
     price: Mapped[Decimal] = mapped_column(MONEY, server_default=text("0"))
     currency: Mapped[str] = mapped_column(Text, server_default=text("'BRL'"))
     interval: Mapped[str] = mapped_column(Text)
-    limits: Mapped[dict[str, int]] = mapped_column(JSON_TYPE, server_default=text("'{}'::jsonb"))
+    limits: Mapped[dict[str, int]] = mapped_column(JSON_TYPE, server_default=text(PG_JSON_EMPTY))
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
 
 
 class Subscription(Base):
@@ -97,8 +118,8 @@ class Subscription(Base):
         CheckConstraint("interval IN ('month', 'year')", name="ck_subscriptions_interval"),
         CheckConstraint("price >= 0", name="ck_subscriptions_price"),
     )
-    id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()"))
-    tenant_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"), unique=True)
+    id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID))
+    tenant_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID), unique=True)
     plan_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("plans.id"))
     status: Mapped[str] = mapped_column(Text)
     price: Mapped[Decimal] = mapped_column(MONEY)
@@ -111,8 +132,8 @@ class Subscription(Base):
     cancel_reason: Mapped[str | None] = mapped_column(Text)
     provider: Mapped[str | None] = mapped_column(Text)
     provider_ref: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
-    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
 
 
 class SubscriptionEvent(Base):
@@ -122,7 +143,7 @@ class SubscriptionEvent(Base):
         CheckConstraint("type IN ('created', 'plan_changed', 'price_changed', 'status_changed', 'canceled', 'reactivated')", name="ck_subscription_events_type"),
     )
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
+    tenant_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
     subscription_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("subscriptions.id"))
     type: Mapped[str] = mapped_column(Text)
     status_before: Mapped[str | None] = mapped_column(Text)
@@ -130,28 +151,28 @@ class SubscriptionEvent(Base):
     mrr_before: Mapped[Decimal] = mapped_column(MONEY)
     mrr_after: Mapped[Decimal] = mapped_column(MONEY)
     occurred_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ)
-    created_by: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("users.id"))
+    created_by: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_USERS_ID))
     note: Mapped[str | None] = mapped_column(Text)
 
 
 class AuditLog(Base):
-    tenant_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
+    tenant_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
     __tablename__ = "audit_logs"
     __table_args__ = (
-        Index("ix_audit_logs_tenant_created", "tenant_id", text("created_at DESC")),
+        Index("ix_audit_logs_tenant_created", "tenant_id", text(IX_CREATED_AT_DESC)),
         Index(
-            "ix_audit_logs_entity_created_at", "entity_type", "entity_id", text("created_at DESC")
+            "ix_audit_logs_entity_created_at", "entity_type", "entity_id", text(IX_CREATED_AT_DESC)
         ),
     )
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    user_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("users.id"))
+    user_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_USERS_ID))
     entity_type: Mapped[str] = mapped_column(Text)
     entity_id: Mapped[str] = mapped_column(Text)
     action: Mapped[str] = mapped_column(Text)
     before: Mapped[dict[str, Any] | None] = mapped_column(JSON_TYPE)
     after: Mapped[dict[str, Any] | None] = mapped_column(JSON_TYPE)
     ip: Mapped[str | None] = mapped_column(INET_TYPE)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
 
 
 class Platform(Base):
@@ -161,7 +182,7 @@ class Platform(Base):
     name: Mapped[str] = mapped_column(Text)
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     capabilities: Mapped[dict[str, Any]] = mapped_column(
-        JSON_TYPE, server_default=text("'{}'::jsonb")
+        JSON_TYPE, server_default=text(PG_JSON_EMPTY)
     )
 
 
@@ -169,27 +190,27 @@ class PlatformAccount(Base):
     __tablename__ = "platform_accounts"
     __table_args__ = (UniqueConstraint("owner_id", "platform_id", "label"),)
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
-    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
-    platform_id: Mapped[int] = mapped_column(Integer, ForeignKey("platforms.id"))
+    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
+    platform_id: Mapped[int] = mapped_column(Integer, ForeignKey(FK_PLATFORMS_ID))
     label: Mapped[str] = mapped_column(Text)
     external_id: Mapped[str | None] = mapped_column(Text)
-    status: Mapped[str] = mapped_column(Text, server_default=text("'active'"))
-    config: Mapped[dict[str, Any]] = mapped_column(JSON_TYPE, server_default=text("'{}'::jsonb"))
+    status: Mapped[str] = mapped_column(Text, server_default=text(PG_STATUS_ACTIVE))
+    config: Mapped[dict[str, Any]] = mapped_column(JSON_TYPE, server_default=text(PG_JSON_EMPTY))
     notes: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
-    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
 
 
 class PlatformCredential(Base):
     __tablename__ = "platform_credentials"
     __table_args__ = (UniqueConstraint("account_id", "kind"),)
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
     account_id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, ForeignKey("platform_accounts.id", ondelete="CASCADE")
+        UUID_TYPE, ForeignKey(FK_PLATFORM_ACCOUNTS_ID, ondelete="CASCADE")
     )
     kind: Mapped[str] = mapped_column(Text)
     ciphertext: Mapped[bytes] = mapped_column()
@@ -202,16 +223,16 @@ class PlatformCredential(Base):
     last_success_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
     last_error: Mapped[str | None] = mapped_column(Text)
     last_error_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
 
 
 class Phone(Base):
     __tablename__ = "phones"
     __table_args__ = (UniqueConstraint("owner_id", "number"), Index("uq_phones_evolution_instance", "evolution_instance", unique=True, postgresql_where=text("evolution_instance IS NOT NULL")),)
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
-    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
+    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
     label: Mapped[str] = mapped_column(Text)
     number: Mapped[str | None] = mapped_column(Text)
     instance_token_ciphertext: Mapped[bytes | None] = mapped_column()
@@ -223,14 +244,14 @@ class Phone(Base):
     )
     status: Mapped[str] = mapped_column(Text, server_default=text("'unknown'"))
     last_seen_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
 
 
 class Niche(Base):
     __tablename__ = "niches"
     __table_args__ = (UniqueConstraint("owner_id", "slug"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
+    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
     slug: Mapped[str] = mapped_column(Text)
     name: Mapped[str] = mapped_column(Text)
 
@@ -239,61 +260,61 @@ class Bot(Base):
     __tablename__ = "bots"
     __table_args__ = (UniqueConstraint("owner_id", "slug"),)
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
-    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
+    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
     name: Mapped[str] = mapped_column(Text)
     slug: Mapped[str] = mapped_column(Text)
-    niche_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("niches.id"))
-    phone_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("phones.id"))
+    niche_id: Mapped[int | None] = mapped_column(Integer, ForeignKey(FK_NICHES_ID))
+    phone_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_PHONES_ID))
     status: Mapped[str] = mapped_column(Text, server_default=text("'paused'"))
     is_test: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), default=False)
     archived_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
     test_source_bot_id: Mapped[PythonUUID | None] = mapped_column(
-        UUID_TYPE, ForeignKey("bots.id", ondelete="SET NULL")
+        UUID_TYPE, ForeignKey(FK_BOTS_ID, ondelete=ON_DELETE_SET_NULL)
     )
-    settings: Mapped[dict[str, Any]] = mapped_column(JSON_TYPE, server_default=text("'{}'::jsonb"))
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON_TYPE, server_default=text(PG_JSON_EMPTY))
     message_template: Mapped[str | None] = mapped_column(Text)
     last_run_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
     last_success_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
-    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
 
 
 class BotConfigBackup(Base):
     __tablename__ = "bot_config_backups"
     __table_args__ = (
-        Index("ix_bot_config_backups_bot_created", "bot_id", text("created_at DESC")),
+        Index("ix_bot_config_backups_bot_created", "bot_id", text(IX_CREATED_AT_DESC)),
     )
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
-    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
-    bot_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("bots.id", ondelete="CASCADE"))
+    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
+    bot_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_BOTS_ID, ondelete="CASCADE"))
     settings: Mapped[dict[str, Any]] = mapped_column(JSON_TYPE)
     message_template: Mapped[str | None] = mapped_column(Text)
     reason: Mapped[str] = mapped_column(Text)
     source_bot_id: Mapped[PythonUUID | None] = mapped_column(
-        UUID_TYPE, ForeignKey("bots.id", ondelete="SET NULL")
+        UUID_TYPE, ForeignKey(FK_BOTS_ID, ondelete=ON_DELETE_SET_NULL)
     )
-    created_by: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("users.id"))
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_by: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_USERS_ID))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
 
 
 class Group(Base):
     __tablename__ = "groups"
     __table_args__ = (UniqueConstraint("phone_id", "whatsapp_id"),)
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
-    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
-    phone_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("phones.id"))
+    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
+    phone_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_PHONES_ID))
     whatsapp_id: Mapped[str] = mapped_column(Text)
     name: Mapped[str | None] = mapped_column(Text)
     participants: Mapped[int | None] = mapped_column(Integer)
     is_announce: Mapped[bool | None] = mapped_column(Boolean)
     bot_is_admin: Mapped[bool | None] = mapped_column(Boolean)
-    status: Mapped[str] = mapped_column(Text, server_default=text("'active'"))
+    status: Mapped[str] = mapped_column(Text, server_default=text(PG_STATUS_ACTIVE))
     discovered_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
     last_synced_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
 
@@ -301,10 +322,10 @@ class Group(Base):
 class BotGroup(Base):
     __tablename__ = "bot_groups"
     bot_id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, ForeignKey("bots.id", ondelete="CASCADE"), primary_key=True
+        UUID_TYPE, ForeignKey(FK_BOTS_ID, ondelete="CASCADE"), primary_key=True
     )
     group_id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True
+        UUID_TYPE, ForeignKey(FK_GROUPS_ID, ondelete="CASCADE"), primary_key=True
     )
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
 
@@ -312,10 +333,10 @@ class BotGroup(Base):
 class BotPlatformAccount(Base):
     __tablename__ = "bot_platform_accounts"
     bot_id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, ForeignKey("bots.id", ondelete="CASCADE"), primary_key=True
+        UUID_TYPE, ForeignKey(FK_BOTS_ID, ondelete="CASCADE"), primary_key=True
     )
     account_id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, ForeignKey("platform_accounts.id", ondelete="CASCADE"), primary_key=True
+        UUID_TYPE, ForeignKey(FK_PLATFORM_ACCOUNTS_ID, ondelete="CASCADE"), primary_key=True
     )
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
 
@@ -323,16 +344,16 @@ class BotPlatformAccount(Base):
 class Campaign(Base):
     __tablename__ = "campaigns"
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
-    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
+    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
     name: Mapped[str] = mapped_column(Text)
     channel: Mapped[str | None] = mapped_column(Text)
     external_id: Mapped[str | None] = mapped_column(Text)
-    bot_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("bots.id"))
-    niche_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("niches.id"))
+    bot_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_BOTS_ID))
+    niche_id: Mapped[int | None] = mapped_column(Integer, ForeignKey(FK_NICHES_ID))
     objective: Mapped[str | None] = mapped_column(Text)
-    status: Mapped[str] = mapped_column(Text, server_default=text("'active'"))
+    status: Mapped[str] = mapped_column(Text, server_default=text(PG_STATUS_ACTIVE))
     started_at: Mapped[date | None] = mapped_column(Date)
     ended_at: Mapped[date | None] = mapped_column(Date)
 
@@ -341,7 +362,7 @@ class ExpenseCategory(Base):
     __tablename__ = "expense_categories"
     __table_args__ = (UniqueConstraint("owner_id", "slug"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
+    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
     slug: Mapped[str] = mapped_column(Text)
     name: Mapped[str] = mapped_column(Text)
 
@@ -354,23 +375,23 @@ class Expense(Base):
         Index("ix_expenses_owner_incurred_on", "owner_id", text("incurred_on DESC")),
     )
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
-    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
+    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
     description: Mapped[str] = mapped_column(Text)
     amount: Mapped[Decimal] = mapped_column(MONEY)
     currency: Mapped[str] = mapped_column(Text, server_default=text("'BRL'"))
     incurred_on: Mapped[date] = mapped_column(Date)
     category_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("expense_categories.id"))
-    platform_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("platforms.id"))
-    campaign_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("campaigns.id"))
-    bot_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("bots.id"))
-    niche_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("niches.id"))
+    platform_id: Mapped[int | None] = mapped_column(Integer, ForeignKey(FK_PLATFORMS_ID))
+    campaign_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_CAMPAIGNS_ID))
+    bot_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_BOTS_ID))
+    niche_id: Mapped[int | None] = mapped_column(Integer, ForeignKey(FK_NICHES_ID))
     source: Mapped[str] = mapped_column(Text, server_default=text("'manual'"))
     external_id: Mapped[str | None] = mapped_column(Text)
     notes: Mapped[str | None] = mapped_column(Text)
-    created_by: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("users.id"))
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_by: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_USERS_ID))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
 
 
 class Oferta(Base):
@@ -391,7 +412,7 @@ class Oferta(Base):
         DateTime, default=relogio.agora_banco, onupdate=relogio.agora_banco
     )
     platform_account_id: Mapped[PythonUUID | None] = mapped_column(
-        UUID_TYPE, ForeignKey("platform_accounts.id")
+        UUID_TYPE, ForeignKey(FK_PLATFORM_ACCOUNTS_ID)
     )
     envios: Mapped[list[Envio]] = relationship(back_populates="oferta")
 
@@ -401,14 +422,14 @@ class Envio(Base):
 
     __tablename__ = "envios"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    oferta_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("ofertas.id"))
+    oferta_id: Mapped[int | None] = mapped_column(Integer, ForeignKey(FK_OFERTAS_ID))
     enviado_em: Mapped[datetime | None] = mapped_column(DateTime, default=relogio.agora_banco)
     grupo: Mapped[str | None] = mapped_column(String)
     mensagem: Mapped[str | None] = mapped_column(Text)
     preco_enviado: Mapped[float | None] = mapped_column(Float)
     status: Mapped[str | None] = mapped_column(String)
-    bot_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("bots.id"))
-    group_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("groups.id"))
+    bot_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_BOTS_ID))
+    group_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_GROUPS_ID))
     sub_id: Mapped[str | None] = mapped_column(Text)
     oferta: Mapped[Oferta | None] = relationship(back_populates="envios")
 
@@ -417,10 +438,10 @@ class Click(Base):
     __tablename__ = "clicks"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     sub_id: Mapped[str] = mapped_column(Text)
-    bot_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("bots.id"))
-    group_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("groups.id"))
-    oferta_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("ofertas.id"))
-    clicked_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    bot_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_BOTS_ID))
+    group_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_GROUPS_ID))
+    oferta_id: Mapped[int | None] = mapped_column(Integer, ForeignKey(FK_OFERTAS_ID))
+    clicked_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
     user_agent: Mapped[str | None] = mapped_column(Text)
     ip_hash: Mapped[str | None] = mapped_column(Text)
 
@@ -433,38 +454,38 @@ class Sale(Base):
         Index("ix_sales_bot_ordered_at", "bot_id", text("ordered_at DESC")),
     )
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
-    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
+    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
     account_id: Mapped[PythonUUID | None] = mapped_column(
-        UUID_TYPE, ForeignKey("platform_accounts.id")
+        UUID_TYPE, ForeignKey(FK_PLATFORM_ACCOUNTS_ID)
     )
-    platform_id: Mapped[int] = mapped_column(Integer, ForeignKey("platforms.id"))
+    platform_id: Mapped[int] = mapped_column(Integer, ForeignKey(FK_PLATFORMS_ID))
     external_id: Mapped[str] = mapped_column(Text)
     sub_id: Mapped[str | None] = mapped_column(Text)
-    bot_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("bots.id"))
-    group_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("groups.id"))
-    oferta_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("ofertas.id"))
+    bot_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_BOTS_ID))
+    group_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_GROUPS_ID))
+    oferta_id: Mapped[int | None] = mapped_column(Integer, ForeignKey(FK_OFERTAS_ID))
     product_name: Mapped[str | None] = mapped_column(Text)
     quantity: Mapped[int] = mapped_column(Integer, server_default=text("1"))
     gross_amount: Mapped[Decimal] = mapped_column(MONEY)
     commission: Mapped[Decimal] = mapped_column(MONEY, server_default=text("0"))
     commission_rate: Mapped[Decimal | None] = mapped_column(PERCENTAGE)
-    status: Mapped[str] = mapped_column(Text, server_default=text("'pending'"))
+    status: Mapped[str] = mapped_column(Text, server_default=text(PG_STATUS_PENDING))
     buyer_hash: Mapped[str | None] = mapped_column(Text)
     ordered_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ)
     confirmed_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
     source: Mapped[str] = mapped_column(Text)
     raw: Mapped[dict[str, Any] | None] = mapped_column(JSON_TYPE)
-    imported_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    imported_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
 
 
 class GroupJoin(Base):
     __tablename__ = "group_joins"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    group_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("groups.id"))
-    bot_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("bots.id"))
-    campaign_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("campaigns.id"))
+    group_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_GROUPS_ID))
+    bot_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_BOTS_ID))
+    campaign_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_CAMPAIGNS_ID))
     joined_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ)
     member_hash: Mapped[str | None] = mapped_column(Text)
     source: Mapped[str | None] = mapped_column(Text)
@@ -476,10 +497,10 @@ class AutomationRun(Base):
         Index("ix_automation_runs_bot_started_at", "bot_id", text("started_at DESC")),
     )
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    bot_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("bots.id"))
+    bot_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_BOTS_ID))
     kind: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text)
-    started_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    started_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
     finished_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
     duration_ms: Mapped[int | None] = mapped_column(Integer)
     offers_found: Mapped[int | None] = mapped_column(Integer)
@@ -489,18 +510,18 @@ class AutomationRun(Base):
 
 
 class Event(Base):
-    tenant_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
+    tenant_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
     __tablename__ = "events"
-    __table_args__ = (Index("ix_events_level_created_at", "level", text("created_at DESC")), Index("ix_events_tenant_created", "tenant_id", text("created_at DESC")))
+    __table_args__ = (Index("ix_events_level_created_at", "level", text(IX_CREATED_AT_DESC)), Index("ix_events_tenant_created", "tenant_id", text(IX_CREATED_AT_DESC)))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    bot_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("bots.id"))
+    bot_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_BOTS_ID))
     entity_type: Mapped[str | None] = mapped_column(Text)
     entity_id: Mapped[str | None] = mapped_column(Text)
     level: Mapped[str] = mapped_column(Text)
     type: Mapped[str] = mapped_column(Text)
     message: Mapped[str] = mapped_column(Text)
     detail: Mapped[dict[str, Any] | None] = mapped_column(JSON_TYPE)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
 
 
 class Alert(Base):
@@ -515,9 +536,9 @@ class Alert(Base):
         ),
     )
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
-    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
+    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
     type: Mapped[str] = mapped_column(Text)
     severity: Mapped[str] = mapped_column(Text)
     entity_type: Mapped[str | None] = mapped_column(Text)
@@ -525,8 +546,8 @@ class Alert(Base):
     title: Mapped[str] = mapped_column(Text)
     detail: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default=text("'open'"))
-    first_seen_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
-    last_seen_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    first_seen_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
+    last_seen_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
     resolved_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
     dedup_key: Mapped[str] = mapped_column(Text)
 
@@ -538,16 +559,16 @@ class Command(Base):
             "ix_commands_pending",
             "status",
             "created_at",
-            postgresql_where=text("status = 'pending'"),
+            postgresql_where=text("status = " + PG_STATUS_PENDING),
         ),
     )
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    bot_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("bots.id"))
+    bot_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_BOTS_ID))
     type: Mapped[str] = mapped_column(Text)
-    payload: Mapped[dict[str, Any]] = mapped_column(JSON_TYPE, server_default=text("'{}'::jsonb"))
-    status: Mapped[str] = mapped_column(Text, server_default=text("'pending'"))
-    requested_by: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("users.id"))
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON_TYPE, server_default=text(PG_JSON_EMPTY))
+    status: Mapped[str] = mapped_column(Text, server_default=text(PG_STATUS_PENDING))
+    requested_by: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_USERS_ID))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
     picked_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
     finished_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
     result: Mapped[str | None] = mapped_column(Text)
@@ -561,15 +582,15 @@ class MetricSnapshot(Base):
         ),
     )
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
+    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
     day: Mapped[date] = mapped_column(Date)
-    bot_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("bots.id"))
-    group_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("groups.id"))
-    platform_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("platforms.id"))
+    bot_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_BOTS_ID))
+    group_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_GROUPS_ID))
+    platform_id: Mapped[int | None] = mapped_column(Integer, ForeignKey(FK_PLATFORMS_ID))
     account_id: Mapped[PythonUUID | None] = mapped_column(
-        UUID_TYPE, ForeignKey("platform_accounts.id")
+        UUID_TYPE, ForeignKey(FK_PLATFORM_ACCOUNTS_ID)
     )
-    campaign_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey("campaigns.id"))
+    campaign_id: Mapped[PythonUUID | None] = mapped_column(UUID_TYPE, ForeignKey(FK_CAMPAIGNS_ID))
     sends: Mapped[int | None] = mapped_column(Integer)
     clicks: Mapped[int | None] = mapped_column(Integer)
     orders: Mapped[int | None] = mapped_column(Integer)
@@ -578,7 +599,7 @@ class MetricSnapshot(Base):
     revenue: Mapped[Decimal | None] = mapped_column(MONEY)
     commission: Mapped[Decimal | None] = mapped_column(MONEY)
     spend: Mapped[Decimal | None] = mapped_column(MONEY)
-    computed_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    computed_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
 
 
 class TaskBoard(Base):
@@ -587,20 +608,20 @@ class TaskBoard(Base):
         Index("ix_task_boards_owner_user", "owner_id", "user_id"),
     )
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
-    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
-    user_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("users.id"))
+    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
+    user_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_USERS_ID))
     name: Mapped[str] = mapped_column(Text)
     position: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     archived_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
-    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
     lists: Mapped[list[TaskList]] = relationship(
-        back_populates="board", cascade="all, delete-orphan", order_by="TaskList.position"
+        back_populates="board", cascade=CASCADE_ALL_DELETE_ORPHAN, order_by="TaskList.position"
     )
     labels: Mapped[list[TaskLabel]] = relationship(
-        back_populates="board", cascade="all, delete-orphan", order_by="TaskLabel.name"
+        back_populates="board", cascade=CASCADE_ALL_DELETE_ORPHAN, order_by="TaskLabel.name"
     )
 
 
@@ -608,7 +629,7 @@ class TaskList(Base):
     __tablename__ = "task_lists"
     __table_args__ = (Index("ix_task_lists_board_position", "board_id", "position"),)
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
     board_id: Mapped[PythonUUID] = mapped_column(
         UUID_TYPE, ForeignKey("task_boards.id", ondelete="CASCADE")
@@ -616,10 +637,10 @@ class TaskList(Base):
     name: Mapped[str] = mapped_column(Text)
     position: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     archived_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
     board: Mapped[TaskBoard] = relationship(back_populates="lists")
     cards: Mapped[list[TaskCard]] = relationship(
-        back_populates="list", cascade="all, delete-orphan", order_by="TaskCard.position"
+        back_populates="list", cascade=CASCADE_ALL_DELETE_ORPHAN, order_by="TaskCard.position"
     )
 
 
@@ -632,7 +653,7 @@ class TaskCard(Base):
         Index("ix_task_cards_list_position", "list_id", "position"),
     )
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
     list_id: Mapped[PythonUUID] = mapped_column(
         UUID_TYPE, ForeignKey("task_lists.id", ondelete="CASCADE")
@@ -643,17 +664,17 @@ class TaskCard(Base):
     due_on: Mapped[date | None] = mapped_column(Date)
     priority: Mapped[str] = mapped_column(Text, server_default=text("'normal'"))
     archived_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
-    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
     list: Mapped[TaskList] = relationship(back_populates="cards")
     labels: Mapped[builtins.list[TaskLabel]] = relationship(
         secondary="task_card_labels", back_populates="cards"
     )
     comments: Mapped[builtins.list[TaskComment]] = relationship(
-        back_populates="card", cascade="all, delete-orphan", order_by="TaskComment.created_at"
+        back_populates="card", cascade=CASCADE_ALL_DELETE_ORPHAN, order_by="TaskComment.created_at"
     )
     checklists: Mapped[builtins.list[TaskChecklist]] = relationship(
-        back_populates="card", cascade="all, delete-orphan", order_by="TaskChecklist.position"
+        back_populates="card", cascade=CASCADE_ALL_DELETE_ORPHAN, order_by="TaskChecklist.position"
     )
 
 
@@ -661,7 +682,7 @@ class TaskLabel(Base):
     __tablename__ = "task_labels"
     __table_args__ = (UniqueConstraint("board_id", "name"),)
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
     board_id: Mapped[PythonUUID] = mapped_column(
         UUID_TYPE, ForeignKey("task_boards.id", ondelete="CASCADE")
@@ -678,7 +699,7 @@ class TaskCardLabel(Base):
     __tablename__ = "task_card_labels"
     __table_args__ = (UniqueConstraint("card_id", "label_id"),)
     card_id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, ForeignKey("task_cards.id", ondelete="CASCADE"), primary_key=True
+        UUID_TYPE, ForeignKey(FK_TASK_CARDS_ID, ondelete="CASCADE"), primary_key=True
     )
     label_id: Mapped[PythonUUID] = mapped_column(
         UUID_TYPE, ForeignKey("task_labels.id", ondelete="CASCADE"), primary_key=True
@@ -688,14 +709,14 @@ class TaskCardLabel(Base):
 class TaskComment(Base):
     __tablename__ = "task_comments"
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
     card_id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, ForeignKey("task_cards.id", ondelete="CASCADE"), index=True
+        UUID_TYPE, ForeignKey(FK_TASK_CARDS_ID, ondelete="CASCADE"), index=True
     )
-    author_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("users.id"))
+    author_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_USERS_ID))
     body: Mapped[str] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
     card: Mapped[TaskCard] = relationship(back_populates="comments")
 
 
@@ -703,17 +724,17 @@ class TaskChecklist(Base):
     __tablename__ = "task_checklists"
     __table_args__ = (Index("ix_task_checklists_card_position", "card_id", "position"),)
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
     card_id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, ForeignKey("task_cards.id", ondelete="CASCADE")
+        UUID_TYPE, ForeignKey(FK_TASK_CARDS_ID, ondelete="CASCADE")
     )
     title: Mapped[str] = mapped_column(Text)
     position: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     card: Mapped[TaskCard] = relationship(back_populates="checklists")
     items: Mapped[list[TaskChecklistItem]] = relationship(
         back_populates="checklist",
-        cascade="all, delete-orphan",
+        cascade=CASCADE_ALL_DELETE_ORPHAN,
         order_by="TaskChecklistItem.position",
     )
 
@@ -724,7 +745,7 @@ class TaskChecklistItem(Base):
         Index("ix_task_checklist_items_checklist_position", "checklist_id", "position"),
     )
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
     checklist_id: Mapped[PythonUUID] = mapped_column(
         UUID_TYPE, ForeignKey("task_checklists.id", ondelete="CASCADE")
@@ -742,10 +763,10 @@ class PlatformSetting(Base):
 
     key: Mapped[str] = mapped_column(Text, primary_key=True)
     value: Mapped[dict[str, Any] | list[Any]] = mapped_column(
-        JSON_TYPE, server_default=text("'{}'::jsonb")
+        JSON_TYPE, server_default=text(PG_JSON_EMPTY)
     )
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMPTZ, server_default=text("now()")
+        TIMESTAMPTZ, server_default=text(PG_NOW)
     )
 
 
@@ -760,10 +781,10 @@ class MirrorCapture(Base):
     )
 
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
     listen_phone_id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, ForeignKey("phones.id", ondelete="CASCADE")
+        UUID_TYPE, ForeignKey(FK_PHONES_ID, ondelete="CASCADE")
     )
     source_whatsapp_id: Mapped[str] = mapped_column(Text)
     source_group_name: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -772,7 +793,7 @@ class MirrorCapture(Base):
     has_media: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     media_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(Text, server_default=text("'routed'"))
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
 
 
 class MirrorInbox(Base):
@@ -785,22 +806,22 @@ class MirrorInbox(Base):
             "ix_mirror_inbox_pending",
             "status",
             "created_at",
-            postgresql_where=text("status = 'pending'"),
+            postgresql_where=text("status = " + PG_STATUS_PENDING),
         ),
     )
 
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
-    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
+    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
     bot_id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, ForeignKey("bots.id", ondelete="CASCADE")
+        UUID_TYPE, ForeignKey(FK_BOTS_ID, ondelete="CASCADE")
     )
     capture_id: Mapped[PythonUUID | None] = mapped_column(
-        UUID_TYPE, ForeignKey("mirror_captures.id", ondelete="SET NULL"), nullable=True
+        UUID_TYPE, ForeignKey("mirror_captures.id", ondelete=ON_DELETE_SET_NULL), nullable=True
     )
     listen_phone_id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, ForeignKey("phones.id", ondelete="CASCADE")
+        UUID_TYPE, ForeignKey(FK_PHONES_ID, ondelete="CASCADE")
     )
     source_whatsapp_id: Mapped[str] = mapped_column(Text)
     source_group_name: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -808,9 +829,9 @@ class MirrorInbox(Base):
     body_text: Mapped[str] = mapped_column(Text, server_default=text("''"))
     has_media: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     media_path: Mapped[str | None] = mapped_column(Text, nullable=True)
-    status: Mapped[str] = mapped_column(Text, server_default=text("'pending'"))
+    status: Mapped[str] = mapped_column(Text, server_default=text(PG_STATUS_PENDING))
     skip_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
     processed_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ, nullable=True)
 
 
@@ -821,9 +842,9 @@ class CouponRadar(Base):
     __table_args__ = (Index("ix_coupon_radar_owner_status", "owner_id", "status"),)
 
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
-    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
+    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
     code: Mapped[str] = mapped_column(Text)
     store: Mapped[str | None] = mapped_column(Text, nullable=True)
     title: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -834,8 +855,8 @@ class CouponRadar(Base):
     min_value: Mapped[Decimal] = mapped_column(MONEY, server_default=text("0"))
     validity: Mapped[str | None] = mapped_column(Text, nullable=True)
     report_count: Mapped[int] = mapped_column(Integer, server_default=text("0"))
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
-    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
 
 
 class VipRequest(Base):
@@ -845,20 +866,20 @@ class VipRequest(Base):
     __table_args__ = (Index("ix_vip_requests_owner_status", "owner_id", "status"),)
 
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
-    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
+    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
     contact_name: Mapped[str] = mapped_column(Text)
     contact_phone: Mapped[str | None] = mapped_column(Text, nullable=True)
     wish_product: Mapped[str] = mapped_column(Text)
     max_price: Mapped[Decimal] = mapped_column(MONEY)
     status: Mapped[str] = mapped_column(Text, server_default=text("'waiting'"))
     matched_offer_id: Mapped[int | None] = mapped_column(
-        Integer, ForeignKey("ofertas.id", ondelete="SET NULL"), nullable=True
+        Integer, ForeignKey(FK_OFERTAS_ID, ondelete=ON_DELETE_SET_NULL), nullable=True
     )
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
-    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
 
 
 class PriceMonitor(Base):
@@ -868,9 +889,9 @@ class PriceMonitor(Base):
     __table_args__ = (Index("ix_price_monitors_owner_status", "owner_id", "status"),)
 
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
-    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
+    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
     url: Mapped[str] = mapped_column(Text)
     title: Mapped[str | None] = mapped_column(Text, nullable=True)
     image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -878,8 +899,8 @@ class PriceMonitor(Base):
     last_price: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
     status: Mapped[str] = mapped_column(Text, server_default=text("'monitorando'"))
     last_checked_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
-    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
 
 
 class FeedSource(Base):
@@ -892,9 +913,9 @@ class FeedSource(Base):
     )
 
     id: Mapped[PythonUUID] = mapped_column(
-        UUID_TYPE, primary_key=True, server_default=text("gen_random_uuid()")
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
     )
-    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey("tenants.id"))
+    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
     slug: Mapped[str] = mapped_column(Text)
     name: Mapped[str] = mapped_column(Text)
     kind: Mapped[str] = mapped_column(Text)  # promobit | rss
@@ -903,5 +924,75 @@ class FeedSource(Base):
     last_collected_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ, nullable=True)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     total_collected: Mapped[int] = mapped_column(Integer, server_default=text("0"))
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
-    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text("now()"))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
+
+
+class ContentBot(Base):
+    """Bot de Produção de Conteúdo — gera vídeos a partir da esteira de um bot do Espelho."""
+
+    __tablename__ = "content_bots"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "slug"),
+        Index("ix_content_bots_owner_status", "owner_id", "status"),
+    )
+
+    id: Mapped[PythonUUID] = mapped_column(
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
+    )
+    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
+    name: Mapped[str] = mapped_column(Text)
+    slug: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default=text("'paused'"))
+    source_bot_id: Mapped[PythonUUID] = mapped_column(
+        UUID_TYPE, ForeignKey(FK_BOTS_ID, ondelete="RESTRICT")
+    )
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON_TYPE, server_default=text(PG_JSON_EMPTY))
+    api_key_ciphertext: Mapped[bytes | None] = mapped_column(nullable=True)
+    api_key_fingerprint: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
+
+
+class ContentVideoJob(Base):
+    """Job assíncrono de geração de vídeo (um produto por ContentBot)."""
+
+    __tablename__ = "content_video_jobs"
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_content_video_jobs_idempotency"),
+        UniqueConstraint("content_bot_id", "product_key", name="uq_content_video_jobs_bot_product"),
+        Index("ix_content_video_jobs_bot_status", "content_bot_id", "status", "created_at"),
+        Index("ix_content_video_jobs_bot_type", "content_bot_id", "product_type", "created_at"),
+        Index("ix_content_video_jobs_owner", "owner_id", "created_at"),
+    )
+
+    id: Mapped[PythonUUID] = mapped_column(
+        UUID_TYPE, primary_key=True, server_default=text(PG_GEN_RANDOM_UUID)
+    )
+    owner_id: Mapped[PythonUUID] = mapped_column(UUID_TYPE, ForeignKey(FK_TENANTS_ID))
+    content_bot_id: Mapped[PythonUUID] = mapped_column(
+        UUID_TYPE, ForeignKey("content_bots.id", ondelete="CASCADE")
+    )
+    source_bot_id: Mapped[PythonUUID] = mapped_column(
+        UUID_TYPE, ForeignKey(FK_BOTS_ID, ondelete="RESTRICT")
+    )
+    mirror_inbox_id: Mapped[PythonUUID | None] = mapped_column(
+        UUID_TYPE, ForeignKey("mirror_inbox.id", ondelete=ON_DELETE_SET_NULL), nullable=True
+    )
+    product_key: Mapped[str] = mapped_column(Text)
+    product_type: Mapped[str] = mapped_column(Text, server_default=text("''"))
+    title: Mapped[str] = mapped_column(Text, server_default=text("''"))
+    source_image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    prompt_final: Mapped[str] = mapped_column(Text, server_default=text("''"))
+    aspect_ratio: Mapped[str] = mapped_column(Text, server_default=text("'9:16'"))
+    provider: Mapped[str] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(Text)
+    external_job_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    media_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    idempotency_key: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default=text("'queued'"))
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    video_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=text(PG_NOW))
+    completed_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ, nullable=True)

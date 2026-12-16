@@ -1,5 +1,15 @@
 # Roadmap de implementação
 
+## Produção de Conteúdo (vídeos IA) — 2026-12-15
+
+Aba `/conteudo`: ContentBot ligado a um bot do Espelho. Até 3 vídeos/dia
+(ontem→hoje), sem repetir item/tipo. Provedores Agnes Flash, Zhipu Flash e
+stub. Aprovação manual + download. Sem auto-upgrade para modelo pago. ADR-048.
+Branch `feat/producao-conteudo` (em cima de origem por bot).
+Verificado: `worker/mirror.py` intocado; ruff nos módulos novos; dashboard
+lint/test/build OK; `openapi.json` + `gen:api`. Suíte pytest local bloqueada
+(venv Python 3.12 trava nesta máquina).
+
 ## Espelho: canal por bot — 2026-12-14
 
 Lista vazia na ficha do bot continua nos até 3 grupos da Plataforma → Espelho.

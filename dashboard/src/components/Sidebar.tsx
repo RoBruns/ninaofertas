@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   BellRing,
   Bot,
+  Clapperboard,
   Crosshair,
   Gauge,
   History,
@@ -28,6 +29,7 @@ const groups = [
       ['/', 'Visão geral', LayoutDashboard],
       ['/ofertas', 'Ofertas', ShoppingBag],
       ['/esteira', 'Esteira & fila', Workflow],
+      ['/conteudo', 'Produção de Conteúdo', Clapperboard],
       ['/bots', 'Bots', Bot],
     ],
   ],
@@ -54,7 +56,9 @@ const groups = [
   ],
 ] as const
 
-export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
+type SidebarProps = Readonly<{ open: boolean; onClose: () => void }>
+
+export function Sidebar({ open, onClose }: SidebarProps) {
   const { user } = useAuth()
   const adminOnly = new Set(['/auditoria', '/usuarios'])
   const alerts = useQuery({
@@ -102,7 +106,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
               <NavLink to="/plataforma" onClick={onClose}>
                 <span className="nav-icon nav-icon-tint">
                   <Radar size={16} />
-                </span>
+                </span>{' '}
                 Plataforma
               </NavLink>
             </div>

@@ -19,6 +19,7 @@ from api.routers import (
     auth,
     bots,
     campaigns,
+    content,
     credentials,
     expenses,
     events,
@@ -102,6 +103,7 @@ app.include_router(niches.router, prefix="/api")
 app.include_router(phones.router, prefix="/api")
 app.include_router(groups.router, prefix="/api")
 app.include_router(bots.router, prefix="/api")
+app.include_router(content.router, prefix="/api")
 app.include_router(expenses.router, prefix="/api")
 app.include_router(campaigns.router, prefix="/api")
 app.include_router(sales.router, prefix="/api")
