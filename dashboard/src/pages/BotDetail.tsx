@@ -100,6 +100,61 @@ function editableSettings(source: components['schemas']['BotSettings']): BotSett
   }
 }
 
+function EspelhoDoBot({
+  isAdmin,
+  names,
+  onChange,
+}: {
+  isAdmin: boolean
+  names: string[]
+  onChange: (names: string[]) => void
+}) {
+  const { user } = useAuth()
+  const sources = useQuery({
+    queryKey: ['platform-mirror-sources'],
+    enabled: !!user?.is_platform_admin,
+    queryFn: async () => {
+      const result = await api.GET('/api/platform/mirror/source-groups')
+      if (!result.data) throw apiFailure(result.error, result.response)
+      return result.data
+    },
+  })
+  const candidates = sources.data?.candidates ?? []
+  const toggle = (name: string) => {
+    onChange(names.includes(name) ? names.filter((item) => item !== name) : [...names, name])
+  }
+  return (
+    <section className="panel">
+      <h2>Espelho WhatsApp</h2>
+      <p>Sempre ativo: a Nina 1 captura a origem; este bot monta de novo no template (título, preço, cupom se houver, link afiliado). A foto da mensagem original é reenviada na hora (em memória; sem gravar). Se falhar, tenta a CDN do produto. Ignora convite/PIX/avisos. Sem citar a origem. Não há liga/desliga.</p>
+      <p>Lista vazia: este bot recebe os grupos da aba Plataforma → Espelho (no máximo 3). Lista preenchida: só estes canais, mesmo fora desses 3. Os outros bots não passam a ouvi-los. A Nina 1 precisa estar no canal e o nome tem que bater com o grupo sincronizado. O nicho deste bot ainda descarta o que não combina.</p>
+      {candidates.length > 0 && (
+        <div className="selection-columns">
+          <fieldset>
+            <legend>Canais que a Nina 1 já enxerga</legend>
+            {candidates.map((name) => (
+              <label className="check" key={name}>
+                <input type="checkbox" disabled={!isAdmin} checked={names.includes(name)} onChange={() => toggle(name)} />
+                {name}
+              </label>
+            ))}
+          </fieldset>
+        </div>
+      )}
+      <Field label="Canais deste bot (um por linha)" className="wide">
+        <textarea
+          disabled={!isAdmin}
+          rows={4}
+          spellCheck={false}
+          value={names.join('\n')}
+          onChange={(event) => onChange(event.target.value.split('\n').map((line) => line.trim()).filter(Boolean))}
+        />
+        <small>Vazio volta para os grupos da plataforma. Um nome aqui não entra na fila dos outros bots.</small>
+      </Field>
+    </section>
+  )
+}
+
 async function loadBot(id: string) {
   const result = await api.GET('/api/bots/{bot_id}', { params: { path: { bot_id: id } } })
   if (!result.data) throw apiFailure(result.error, result.response)
@@ -282,5 +337,5 @@ export function BotDetail() {
           (arraste para os favoritos; no Opera aberto em /mais-vendidos logado, clique e cole aqui).
         </small>
       </Field>
-      <label className="check"><input disabled={!isAdmin} type="checkbox" checked={content.aceitar_campanhas} onChange={(event) => setSettings((current) => ({ ...current, content: { ...content, aceitar_campanhas: event.target.checked } }))} />Aceitar campanhas</label><label className="check"><input disabled={!isAdmin} type="checkbox" checked={content.recado_instagram ?? false} onChange={(event) => setSettings((current) => ({ ...current, content: { ...content, recado_instagram: event.target.checked } }))} />Recado do Instagram a cada 4 h</label></div></section><section className="panel"><h2>Espelho WhatsApp</h2><p>Sempre ativo: a Nina 1 captura a origem; este bot monta de novo no template (título, preço, cupom se houver, link afiliado). A foto da mensagem original é reenviada na hora (em memória; sem gravar). Se falhar, tenta a CDN do produto. Ignora convite/PIX/avisos. Sem citar a origem. Não há liga/desliga.</p><Field label="Subset de origem (opcional, um por linha)" className="wide"><textarea disabled={!isAdmin} rows={4} spellCheck={false} value={(settings.mirror?.source_group_names ?? []).join('\n')} onChange={(event) => setSettings((current) => ({ ...current, mirror: { ...(current.mirror ?? defaultSettings.mirror!), enabled: true, source_group_names: event.target.value.split('\n').map((line) => line.trim()).filter(Boolean) } }))} /><small>Vazio = todos os grupos que a plataforma escuta (aba Plataforma → Espelho, no máximo 3). Se preencher, só entram nomes que também estão nessa allowlist. O nicho e as contas deste bot decidem o que sai.</small></Field></section><section className="panel"><h2>Agenda</h2><p>Horário de silêncio (Brasília) — nenhuma oferta nem recado entre o início e o fim. Início = fim desliga o silêncio.</p><div className="form-grid columns"><Field label="Intervalo de verificação (s)"><input disabled={!isAdmin} type="number" value={schedule.check_interval} onChange={(event) => setSettings((current) => ({ ...current, schedule: { ...schedule, check_interval: Number(event.target.value) } }))} /><small>Informativo na saúde do bot. O worker usa o intervalo global do serviço (CHECK_INTERVAL), não este campo.</small></Field><Field label="Silêncio começa"><input disabled={!isAdmin} type="time" value={schedule.quiet_hours?.start ?? ''} onChange={(event) => setSettings((current) => ({ ...current, schedule: { ...schedule, quiet_hours: { start: event.target.value, end: schedule.quiet_hours?.end ?? '08:00' } } }))} /></Field><Field label="Silêncio termina"><input disabled={!isAdmin} type="time" value={schedule.quiet_hours?.end ?? ''} onChange={(event) => setSettings((current) => ({ ...current, schedule: { ...schedule, quiet_hours: { start: schedule.quiet_hours?.start ?? '00:00', end: event.target.value } } }))} /></Field></div></section><section className="panel"><h2>Grupos e contas</h2><p>Destinos de publicação e contas usadas pelo bot.</p><div className="selection-columns"><fieldset><legend>Grupos</legend>{(groups.data ?? []).map((group: Group) => <label className="check" key={group.id}><input disabled={!isAdmin} type="checkbox" checked={groupIds.includes(group.id)} onChange={(event) => setGroupIds(event.target.checked ? [...groupIds, group.id] : groupIds.filter((value) => value !== group.id))} />{group.name ?? group.whatsapp_id}{group.warning && <small className="field-error">{group.warning}</small>}</label>)}</fieldset><fieldset><legend>Contas</legend>{(accounts.data ?? []).map((account: Account) => <label className="check" key={account.id}><input disabled={!isAdmin} type="checkbox" checked={accountIds.includes(account.id)} onChange={(event) => setAccountIds(event.target.checked ? [...accountIds, account.id] : accountIds.filter((value) => value !== account.id))} />{account.label} · {account.platform.name}</label>)}</fieldset></div></section>{isAdmin && <div className="sticky-save"><button className="button primary" disabled={save.isPending}>Salvar alterações</button></div>}</form><section className="panel runs-panel"><h2>Histórico de execuções</h2>{!runs.data?.items.length ? <p className="muted">Nenhuma execução registrada.</p> : <div className="responsive-table"><table><thead><tr><th>Início</th><th>Tipo</th><th>Status</th><th>Encontradas</th><th>Enviadas</th><th>Erro</th></tr></thead><tbody>{runs.data?.items.map((run) => <tr key={run.id}><td data-label="Início">{new Date(run.started_at).toLocaleString('pt-BR')}</td><td data-label="Tipo">{run.kind}</td><td data-label="Status"><StatusBadge value={run.status} /></td><td data-label="Encontradas">{run.offers_found ?? '—'}</td><td data-label="Enviadas">{run.offers_sent ?? '—'}</td><td data-label="Erro">{run.error ?? '—'}</td></tr>)}</tbody></table></div>}<div className="pagination"><button className="button ghost" disabled={runsPage === 1} onClick={() => setRunsPage((value) => value - 1)}>Anterior</button><span>P?gina {runsPage}</span><button className="button ghost" disabled={!runs.data || runsPage * runs.data.page_size >= runs.data.total} onClick={() => setRunsPage((value) => value + 1)}>Próxima</button></div></section></div>
+      <label className="check"><input disabled={!isAdmin} type="checkbox" checked={content.aceitar_campanhas} onChange={(event) => setSettings((current) => ({ ...current, content: { ...content, aceitar_campanhas: event.target.checked } }))} />Aceitar campanhas</label><label className="check"><input disabled={!isAdmin} type="checkbox" checked={content.recado_instagram ?? false} onChange={(event) => setSettings((current) => ({ ...current, content: { ...content, recado_instagram: event.target.checked } }))} />Recado do Instagram a cada 4 h</label></div></section><EspelhoDoBot isAdmin={isAdmin} names={settings.mirror?.source_group_names ?? []} onChange={(source_group_names) => setSettings((current) => ({ ...current, mirror: { ...(current.mirror ?? defaultSettings.mirror!), enabled: true, source_group_names } }))} /><section className="panel"><h2>Agenda</h2><p>Horário de silêncio (Brasília) — nenhuma oferta nem recado entre o início e o fim. Início = fim desliga o silêncio.</p><div className="form-grid columns"><Field label="Intervalo de verificação (s)"><input disabled={!isAdmin} type="number" value={schedule.check_interval} onChange={(event) => setSettings((current) => ({ ...current, schedule: { ...schedule, check_interval: Number(event.target.value) } }))} /><small>Informativo na saúde do bot. O worker usa o intervalo global do serviço (CHECK_INTERVAL), não este campo.</small></Field><Field label="Silêncio começa"><input disabled={!isAdmin} type="time" value={schedule.quiet_hours?.start ?? ''} onChange={(event) => setSettings((current) => ({ ...current, schedule: { ...schedule, quiet_hours: { start: event.target.value, end: schedule.quiet_hours?.end ?? '08:00' } } }))} /></Field><Field label="Silêncio termina"><input disabled={!isAdmin} type="time" value={schedule.quiet_hours?.end ?? ''} onChange={(event) => setSettings((current) => ({ ...current, schedule: { ...schedule, quiet_hours: { start: schedule.quiet_hours?.start ?? '00:00', end: event.target.value } } }))} /></Field></div></section><section className="panel"><h2>Grupos e contas</h2><p>Destinos de publicação e contas usadas pelo bot.</p><div className="selection-columns"><fieldset><legend>Grupos</legend>{(groups.data ?? []).map((group: Group) => <label className="check" key={group.id}><input disabled={!isAdmin} type="checkbox" checked={groupIds.includes(group.id)} onChange={(event) => setGroupIds(event.target.checked ? [...groupIds, group.id] : groupIds.filter((value) => value !== group.id))} />{group.name ?? group.whatsapp_id}{group.warning && <small className="field-error">{group.warning}</small>}</label>)}</fieldset><fieldset><legend>Contas</legend>{(accounts.data ?? []).map((account: Account) => <label className="check" key={account.id}><input disabled={!isAdmin} type="checkbox" checked={accountIds.includes(account.id)} onChange={(event) => setAccountIds(event.target.checked ? [...accountIds, account.id] : accountIds.filter((value) => value !== account.id))} />{account.label} · {account.platform.name}</label>)}</fieldset></div></section>{isAdmin && <div className="sticky-save"><button className="button primary" disabled={save.isPending}>Salvar alterações</button></div>}</form><section className="panel runs-panel"><h2>Histórico de execuções</h2>{!runs.data?.items.length ? <p className="muted">Nenhuma execução registrada.</p> : <div className="responsive-table"><table><thead><tr><th>Início</th><th>Tipo</th><th>Status</th><th>Encontradas</th><th>Enviadas</th><th>Erro</th></tr></thead><tbody>{runs.data?.items.map((run) => <tr key={run.id}><td data-label="Início">{new Date(run.started_at).toLocaleString('pt-BR')}</td><td data-label="Tipo">{run.kind}</td><td data-label="Status"><StatusBadge value={run.status} /></td><td data-label="Encontradas">{run.offers_found ?? '—'}</td><td data-label="Enviadas">{run.offers_sent ?? '—'}</td><td data-label="Erro">{run.error ?? '—'}</td></tr>)}</tbody></table></div>}<div className="pagination"><button className="button ghost" disabled={runsPage === 1} onClick={() => setRunsPage((value) => value - 1)}>Anterior</button><span>P?gina {runsPage}</span><button className="button ghost" disabled={!runs.data || runsPage * runs.data.page_size >= runs.data.total} onClick={() => setRunsPage((value) => value + 1)}>Próxima</button></div></section></div>
 }

@@ -177,28 +177,48 @@ def origem_efetiva(session) -> str:
 
 
 def allowlist_para_bot(bot_subset: list[str] | None, session=None) -> list[str]:
-    """Interseção opcional: subset do bot ∩ allowlist da plataforma.
+    """Lista efetiva deste bot (ADR-047).
 
-    Subset vazio = usa a lista da plataforma inteira.
+    Vazia = allowlist da plataforma (até 3). Preenchida = só esses canais,
+    mesmo que não estejam nos 3. Os outros bots não herdam essa lista.
     """
-    plataforma = platform_source_group_names(session)
     if not bot_subset:
-        return plataforma
+        return platform_source_group_names(session)
     from core.mirror_match import normalizar_nome_grupo
 
-    plat_norm = {normalizar_nome_grupo(n): n for n in plataforma}
     out: list[str] = []
     seen: set[str] = set()
-    for name in bot_subset:
+    for raw in bot_subset:
+        name = " ".join(str(raw or "").split()).strip()
+        if not name or len(name) > 120:
+            continue
         key = normalizar_nome_grupo(name)
-        if key in plat_norm and key not in seen:
-            seen.add(key)
-            out.append(plat_norm[key])
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append(name)
     return out
 
 
+def _subset_do_bot(session, bot_id) -> list[str]:
+    from core.bot_settings import BotSettings
+    from core.models import Bot
+
+    bot = session.get(Bot, bot_id)
+    if bot is None:
+        return []
+    try:
+        return list(BotSettings.model_validate(bot.settings or {}).mirror.source_group_names)
+    except Exception:
+        return []
+
+
 def pular_pending_fora_da_allowlist(session, allow: list[str]) -> int:
-    """Marca pending cuja origem não está na allowlist — esvazia a fila morta."""
+    """Marca pending cuja origem o bot não escuta.
+
+    Bot com lista própria usa essa lista. Bot sem lista usa `allow`
+    (a allowlist da plataforma que acabou de ser salva).
+    """
     from core.mirror_match import nome_na_allowlist
     from core.models import MirrorInbox
     from sqlalchemy import select
@@ -206,10 +226,41 @@ def pular_pending_fora_da_allowlist(session, allow: list[str]) -> int:
     pending = list(
         session.scalars(select(MirrorInbox).where(MirrorInbox.status == "pending")).all()
     )
+    subsets: dict[object, list[str]] = {}
     n = 0
     for item in pending:
         nome = item.source_group_name or ""
-        if nome_na_allowlist(nome, allow):
+        if item.bot_id not in subsets:
+            subsets[item.bot_id] = _subset_do_bot(session, item.bot_id)
+        subset = subsets[item.bot_id]
+        efetiva = allowlist_para_bot(subset, session) if subset else allow
+        if nome_na_allowlist(nome, efetiva):
+            continue
+        item.status = "skipped"
+        item.skip_reason = "origem_fora_allowlist"
+        n += 1
+    if n:
+        session.flush()
+    return n
+
+
+def pular_pending_do_bot(session, bot_id, allow: list[str]) -> int:
+    """Tira da fila deste bot o pending de origem que ele deixou de escutar."""
+    from core.mirror_match import nome_na_allowlist
+    from core.models import MirrorInbox
+    from sqlalchemy import select
+
+    pending = list(
+        session.scalars(
+            select(MirrorInbox).where(
+                MirrorInbox.bot_id == bot_id,
+                MirrorInbox.status == "pending",
+            )
+        ).all()
+    )
+    n = 0
+    for item in pending:
+        if nome_na_allowlist(item.source_group_name or "", allow):
             continue
         item.status = "skipped"
         item.skip_reason = "origem_fora_allowlist"

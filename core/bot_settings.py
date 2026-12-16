@@ -261,8 +261,8 @@ class Mirror(BaseModel):
         default_factory=list,
         max_length=40,
         description=(
-            "Subset opcional da allowlist da plataforma. Vazio = todos os grupos "
-            "que a Nina 1 escuta."
+            "Canais que só este bot espelha. Vazio = allowlist da plataforma "
+            "(até 3). Preenchido = só estes nomes, mesmo fora dos 3."
         ),
     )
 

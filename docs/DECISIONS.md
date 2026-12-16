@@ -872,6 +872,41 @@ Cupom continua com o card impresso, que é a imagem dele.
 `GET /api/p/{token}` permanece só para os links que já saíram com o endereço
 da prévia. Mensagem nova não usa esse endereço.
 
+## ADR-048 — Produção de Conteúdo (vídeos curtos com IA)
+**Data:** 2026-12-15 · **Status:** aceita · **Decisor:** dono
+
+O Espelho envia ofertas no WhatsApp; falta uma esteira de **vídeo curto** do
+mesmo produto para redes. ContentBot é entidade nova (`content_bots`), ligada
+a um bot do Espelho (`source_bot_id`) cuja `mirror_inbox` alimenta a seleção
+(até 3/dia, ontem→hoje, sem repetir item nem tipo em 3 dias).
+
+Provedores free: Agnes `agnes-video-2.5-flash` (promo Angel User) e Zhipu
+`cogvideox-flash`, mais stub local. Camada `VideoProvider`; **nunca** fallback
+automático para modelo pago. Se a promo Agnes passar a cobrar, o job fica
+`error` (`promo_ou_cobranca`). Fidelidade ao anúncio: só image-to-video com
+foto do produto; sem foto, não gera. Chave cifrada write-only. MP4 baixado para
+`data/content_videos`. Worker `content.ciclo` separado do `mirror.ciclo`.
+
+## ADR-047 — Origem do espelho escolhida por bot
+**Data:** 2026-12-14 · **Status:** aceita · **Decisor:** dono
+
+O teto de 3 grupos (ADR-043) é a escuta padrão de todo bot sem lista própria.
+Um nicho novo (tech) precisa de canais que não cabem nesses 3, sem despejar
+essa origem na fila do Achadinhos. A interseção `source_group_names` ∩
+allowlist da plataforma (ADR-036) não deixava o bot ouvir um canal de fora.
+
+Decisão: `mirror.source_group_names` vazio continua na allowlist da plataforma.
+Preenchido, a lista é só daquele bot — o nome entra no fan-out mesmo fora dos
+3, e os outros bots não recebem. Ao salvar o bot, pending dele que saiu da
+lista vira `skipped:origem_fora_allowlist`. Salvar os 3 da plataforma não
+esvazia a fila de um bot que tem lista própria. A Nina 1 segue sendo a única
+escuta: ela precisa estar no canal e o nome tem que bater com o grupo
+sincronizado. Nicho, afiliado e freio não mudam.
+
+**Alternativas:** subir o teto global de 3 — o bot sem lista (produção e
+clientes) passaria a enfileirar tech; um telefone de escuta por bot — outro
+chip e outro webhook.
+
 ## ADR-046 — Cache de afiliado é por bot, nunca global
 **Data:** 2026-12-08 · **Status:** aceita · **Decisor:** dono
 
