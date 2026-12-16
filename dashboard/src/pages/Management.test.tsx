@@ -376,3 +376,28 @@ it('mantém o erro 422 de risco de ban junto ao campo de ritmo', async () => {
   expect(warning).toHaveTextContent('risco de banimento')
   expect(screen.getByText('acima do limite seguro')).toBeInTheDocument()
 })
+
+it('marca um canal de origem só deste bot', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (request: Request) => {
+    const path = new URL(request.url).pathname
+    if (path === '/api/bots/bot-1') return json(bot)
+    if (path === '/api/niches') return json([])
+    if (path === '/api/platform/mirror/source-groups') {
+      return json({
+        selected: ['MELHORES OFERTAS'],
+        candidates: ['MELHORES OFERTAS', 'Tech do Dia'],
+        max_selected: 3,
+        source: 'database',
+        pending_skipped: 0,
+      })
+    }
+    if (path.endsWith('/runs')) return json({ items: [], total: 0, page: 1, page_size: 25 })
+    if (path.endsWith('/health')) return json({ status: 'ok', message: 'Funcionando' })
+    return json({ items: [] })
+  }))
+  render(<Providers><MemoryRouter initialEntries={['/bots/bot-1']}><Routes><Route path="/bots/:id" element={<BotDetail />} /></Routes></MemoryRouter></Providers>)
+  const tech = await screen.findByRole('checkbox', { name: 'Tech do Dia' })
+  expect(tech).not.toBeChecked()
+  await userEvent.setup().click(tech)
+  expect(screen.getByRole('textbox', { name: /Canais deste bot/ })).toHaveValue('Tech do Dia')
+})

@@ -77,13 +77,14 @@ def test_extrair_e_substituir_links():
     assert "https://s.shopee.com.br/aff" in novo
 
 
-def test_allowlist_plataforma_e_subset():
+def test_allowlist_plataforma_e_lista_propria_do_bot():
     invalidate_platform_source_cache()
     assert "MELHORES OFERTAS" in platform_source_group_names()
     assert nome_na_allowlist("🔥 Melhores Ofertas", platform_source_group_names())
-    subset = allowlist_para_bot(["MELHORES OFERTAS", "Grupo Inventado"])
-    assert subset == ["MELHORES OFERTAS"]
     assert allowlist_para_bot([]) == platform_source_group_names()
+    propria = allowlist_para_bot(["Tech do Dia", "  MELHORES OFERTAS  ", "Tech do Dia"])
+    assert propria == ["Tech do Dia", "MELHORES OFERTAS"]
+    assert "Tech do Dia" not in platform_source_group_names()
 
 
 def test_salvar_allowlist_plataforma_e_pula_pending(session_factory) -> None:
@@ -140,6 +141,87 @@ def test_salvar_allowlist_plataforma_e_pula_pending(session_factory) -> None:
         skipped = pular_pending_fora_da_allowlist(session, chosen)
         assert skipped == 1
         assert platform_source_group_names(session) == chosen
+    invalidate_platform_source_cache()
+
+
+def test_allowlist_da_plataforma_preserva_fila_do_bot_com_origem_propria(session_factory) -> None:
+    invalidate_platform_source_cache()
+    admin = add_user(session_factory, email="mirror-tech-fila@nina.test", role="admin")
+    with session_factory.begin() as session:
+        phone = Phone(
+            id=uuid4(),
+            owner_id=admin.tenant_id,
+            label="Escuta",
+            number="5511999000667",
+            evolution_instance="nina-tech-fila",
+            is_platform_listen=True,
+        )
+        session.add(phone)
+        session.flush()
+        tech = Bot(
+            id=uuid4(),
+            owner_id=admin.tenant_id,
+            name="Bot tech",
+            slug="bot-tech-fila",
+            status="active",
+            settings=BotSettings(mirror=Mirror(source_group_names=["Tech do Dia"])).model_dump(
+                mode="json"
+            ),
+        )
+        casa = Bot(
+            id=uuid4(),
+            owner_id=admin.tenant_id,
+            name="Bot casa",
+            slug="bot-casa-fila",
+            status="active",
+            settings={},
+        )
+        session.add_all([tech, casa])
+        session.flush()
+        session.add_all(
+            [
+                MirrorInbox(
+                    owner_id=admin.tenant_id,
+                    bot_id=tech.id,
+                    listen_phone_id=phone.id,
+                    source_whatsapp_id="tech@g.us",
+                    source_group_name="Tech do Dia",
+                    message_key="tech-proprio",
+                    body_text="notebook",
+                    status="pending",
+                ),
+                MirrorInbox(
+                    owner_id=admin.tenant_id,
+                    bot_id=casa.id,
+                    listen_phone_id=phone.id,
+                    source_whatsapp_id="tech@g.us",
+                    source_group_name="Tech do Dia",
+                    message_key="tech-casa",
+                    body_text="notebook",
+                    status="pending",
+                ),
+                MirrorInbox(
+                    owner_id=admin.tenant_id,
+                    bot_id=casa.id,
+                    listen_phone_id=phone.id,
+                    source_whatsapp_id="g-a@g.us",
+                    source_group_name="MELHORES OFERTAS",
+                    message_key="casa-ok",
+                    body_text="panela",
+                    status="pending",
+                ),
+            ]
+        )
+        chosen = salvar_platform_source_group_names(session, ["MELHORES OFERTAS"])
+        skipped = pular_pending_fora_da_allowlist(session, chosen)
+        assert skipped == 1
+        por_chave = {
+            item.message_key: item.status
+            for item in session.query(MirrorInbox).all()
+        }
+        assert por_chave["tech-proprio"] == "pending"
+        assert por_chave["casa-ok"] == "pending"
+        assert por_chave["tech-casa"] == "skipped"
     invalidate_platform_source_cache()
 
 
@@ -357,6 +439,167 @@ def test_webhook_fanout_dois_tenants(
         assert {str(i.bot_id) for i in items} == {str(bot_a), str(bot_b)}
         assert all(i.listen_phone_id == listen_id for i in items)
         assert all(i.status == "pending" for i in items)
+
+
+def test_webhook_bot_de_tech_so_recebe_o_canal_dele(
+    client,
+    session_factory: sessionmaker[Session],
+    webhook_secret: str,
+) -> None:
+    admin = add_user(session_factory, email="mirror-tech-hook@nina.test", role="admin")
+    send_casa = uuid4()
+    send_tech = uuid4()
+    bot_casa = uuid4()
+    bot_tech = uuid4()
+    with session_factory.begin() as session:
+        listen = _seed_platform_listen(session, instance="nina1-tech")
+        session.add(
+            Group(
+                id=uuid4(),
+                owner_id=listen.owner_id,
+                phone_id=listen.id,
+                name="Tech do Dia",
+                whatsapp_id="120363tech@g.us",
+            )
+        )
+        session.add_all(
+            [
+                Phone(
+                    id=send_casa,
+                    owner_id=admin.tenant_id,
+                    label="Envio casa",
+                    number="5511999000101",
+                    evolution_instance="envio-casa",
+                ),
+                Phone(
+                    id=send_tech,
+                    owner_id=admin.tenant_id,
+                    label="Envio tech",
+                    number="5511999000102",
+                    evolution_instance="envio-tech",
+                ),
+            ]
+        )
+        session.add(
+            Bot(
+                id=bot_casa,
+                owner_id=admin.tenant_id,
+                name="Casa",
+                slug="casa-sem-lista",
+                status="active",
+                phone_id=send_casa,
+                settings=BotSettings(mirror=Mirror(enabled=True)).model_dump(mode="json"),
+            )
+        )
+        session.add(
+            Bot(
+                id=bot_tech,
+                owner_id=admin.tenant_id,
+                name="Tech",
+                slug="tech-com-lista",
+                status="active",
+                phone_id=send_tech,
+                settings=BotSettings(
+                    mirror=Mirror(source_group_names=["Tech do Dia"])
+                ).model_dump(mode="json"),
+            )
+        )
+
+    def postar(remote: str, msg_id: str, texto: str) -> dict:
+        response = client.post(
+            f"/api/webhooks/evolution?token={webhook_secret}",
+            json={
+                "event": "messages.upsert",
+                "instance": "nina1-tech",
+                "data": {
+                    "key": {"remoteJid": remote, "fromMe": False, "id": msg_id},
+                    "message": {"conversation": texto},
+                },
+            },
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    tech = postar("120363tech@g.us", "MSG-TECH", "Notebook https://shopee.com.br/product/9/9")
+    casa = postar("120363origem@g.us", "MSG-CASA", "Panela https://shopee.com.br/product/1/2")
+    assert tech["accepted"] == 1
+    assert casa["accepted"] == 1
+
+    with session_factory() as session:
+        itens = session.query(MirrorInbox).all()
+        por_bot = {str(item.bot_id): item.source_group_name for item in itens}
+        assert por_bot == {
+            str(bot_tech): "Tech do Dia",
+            str(bot_casa): "MELHORES OFERTAS",
+        }
+
+
+def test_salvar_bot_tira_pending_de_origem_que_ele_nao_escuta(
+    client,
+    session_factory: sessionmaker[Session],
+) -> None:
+    from tests.test_api import auth_header, login
+    from tests.test_bots_api import safe_settings
+
+    admin = add_user(session_factory, email="mirror-tech-save@nina.test", role="admin")
+    token = str(login(client, admin.email)["access_token"])
+    headers = auth_header(token)
+    bot_id = uuid4()
+    with session_factory.begin() as session:
+        phone = Phone(
+            id=uuid4(),
+            owner_id=admin.tenant_id,
+            label="Escuta save",
+            number="5511999000103",
+            evolution_instance="escuta-save",
+        )
+        session.add(phone)
+        session.flush()
+        session.add(
+            Bot(
+                id=bot_id,
+                owner_id=admin.tenant_id,
+                name="Tech",
+                slug="tech-save",
+                status="paused",
+                settings=safe_settings(),
+            )
+        )
+        session.flush()
+        session.add_all(
+            [
+                MirrorInbox(
+                    owner_id=admin.tenant_id,
+                    bot_id=bot_id,
+                    listen_phone_id=phone.id,
+                    source_whatsapp_id="tech@g.us",
+                    source_group_name="Tech do Dia",
+                    message_key="fica",
+                    body_text="notebook",
+                    status="pending",
+                ),
+                MirrorInbox(
+                    owner_id=admin.tenant_id,
+                    bot_id=bot_id,
+                    listen_phone_id=phone.id,
+                    source_whatsapp_id="casa@g.us",
+                    source_group_name="MELHORES OFERTAS",
+                    message_key="sai",
+                    body_text="panela",
+                    status="pending",
+                ),
+            ]
+        )
+    settings = safe_settings()
+    settings["mirror"] = {"enabled": True, "source_group_names": ["Tech do Dia"]}
+    response = client.patch(f"/api/bots/{bot_id}", headers=headers, json={"settings": settings})
+    assert response.status_code == 200, response.text
+    with session_factory() as session:
+        por_chave = {
+            item.message_key: item.status
+            for item in session.query(MirrorInbox).filter_by(bot_id=bot_id)
+        }
+        assert por_chave == {"fica": "pending", "sai": "skipped"}
 
 
 def test_webhook_registra_cupom_com_a_loja_da_mensagem(

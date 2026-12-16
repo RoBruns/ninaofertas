@@ -2850,7 +2850,7 @@ export interface components {
             enabled: boolean;
             /**
              * Source Group Names
-             * @description Subset opcional da allowlist da plataforma. Vazio = todos os grupos que a Nina 1 escuta.
+             * @description Canais que só este bot espelha. Vazio = allowlist da plataforma (até 3). Preenchido = só estes nomes, mesmo fora dos 3.
              */
             source_group_names?: string[];
         };

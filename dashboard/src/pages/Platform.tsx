@@ -87,7 +87,7 @@ function MirrorSourcesPanel() {
   }
   return <section className="panel">
     <h2>Grupos de origem (escuta)</h2>
-    <p>A Nina 1 só espelha estes grupos. No máximo {max} — menos origem = fila mais curta e cupom chega a tempo. Fonte atual: {sources.data.source === 'database' ? 'dashboard' : sources.data.source === 'env' ? 'variável de ambiente' : 'padrão do código'}.</p>
+    <p>Estes grupos valem para todo bot que não escolheu canais próprios. No máximo {max} — menos origem = fila mais curta e cupom chega a tempo. Um bot com lista na ficha dele escuta só essa lista, mesmo fora destes {max}. Fonte atual: {sources.data.source === 'database' ? 'dashboard' : sources.data.source === 'env' ? 'variável de ambiente' : 'padrão do código'}.</p>
     <div className="selection-columns"><fieldset><legend>Escolha até {max}</legend>
       {sources.data.candidates.map((name) => {
         const checked = selected.includes(name)
