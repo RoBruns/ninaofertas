@@ -27,7 +27,7 @@ from worker.filters import _contem_alguma, passa_nos_filtros
     ("mesa", "123mesa", False),
 ])
 def test_termos_comecam_em_fronteira_de_palavra(termo, texto, esperado):
-    assert bool(_contem_alguma(texto, [termo])) is esperado
+    assert (_contem_alguma(texto, [termo]) is not None) is esperado
 
 
 def _oferta(**alteracoes) -> OfertaCapturada:

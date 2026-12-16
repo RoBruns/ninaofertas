@@ -38,10 +38,97 @@ const statusLabels: Record<string, string> = {
 }
 export function StatusBadge({ value }: { value: string }) { return <span className={`status-badge status-${value}`}>{statusLabels[value] ?? value.replaceAll('_', ' ')}</span> }
 
-export function TagsInput({ label, value, onChange, disabled = false }: { label: string; value: string[]; onChange: (next: string[]) => void; disabled?: boolean }) {
-  const { user } = useAuth(), readOnly = disabled || user?.role !== 'admin', [draft, setDraft] = useState('')
-  const add = () => { const item = draft.trim(); if (item && !value.includes(item)) onChange([...value, item]); setDraft('') }
-  return <div className="field tag-field"><span>{label}</span><div className="tags">{value.map((item) => <span className="tag" key={item}>{item}{!readOnly && <button type="button" aria-label={`Remover ${item}`} onClick={() => onChange(value.filter((entry) => entry !== item))}><X /></button>}</span>)}</div>{!readOnly && <div className="tag-entry"><input value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ',') { event.preventDefault(); add() } }} /><button className="button ghost" type="button" onClick={add}>Adicionar</button></div>}</div>
+type TagsInputProps = Readonly<{
+  label: string
+  value: string[]
+  onChange: (next: string[]) => void
+  disabled?: boolean
+  hint?: string
+  /** Comprimento mínimo após normalizar (sem acento). Padrão 3. */
+  minLen?: number
+  /** Quando true, deduplica por forma sem acento ao adicionar. */
+  normalizeOnAdd?: boolean
+}>
+
+export function TagsInput({
+  label,
+  value,
+  onChange,
+  disabled = false,
+  hint,
+  minLen = 3,
+  normalizeOnAdd = true,
+}: TagsInputProps) {
+  const { user } = useAuth()
+  const readOnly = disabled || user?.role !== 'admin'
+  const [draft, setDraft] = useState('')
+  const [rejectHint, setRejectHint] = useState('')
+  const add = () => {
+    const raw = draft.trim().replace(/\s+/g, ' ')
+    setDraft('')
+    if (!raw) return
+    if (normalizeOnAdd) {
+      const chave = raw
+        .normalize('NFD')
+        .replace(/\p{M}/gu, '')
+        .toLowerCase()
+      if (chave.length < minLen) {
+        setRejectHint(`Mínimo ${minLen} letras (sem contar acento).`)
+        return
+      }
+      if (value.some((item) => item.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase() === chave)) {
+        setRejectHint('Já existe (mesmo sem acento).')
+        return
+      }
+      setRejectHint('')
+      onChange([...value, raw])
+      return
+    }
+    if (!value.includes(raw)) onChange([...value, raw])
+  }
+  return (
+    <div className="field tag-field">
+      <span>{label}</span>
+      {hint && <small className="muted">{hint}</small>}
+      <div className="tags">
+        {value.map((item) => (
+          <span className="tag" key={item}>
+            {item}
+            {!readOnly && (
+              <button
+                type="button"
+                aria-label={`Remover ${item}`}
+                onClick={() => onChange(value.filter((entry) => entry !== item))}
+              >
+                <X />
+              </button>
+            )}
+          </span>
+        ))}
+      </div>
+      {!readOnly && (
+        <div className="tag-entry">
+          <input
+            value={draft}
+            onChange={(event) => {
+              setDraft(event.target.value)
+              if (rejectHint) setRejectHint('')
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ',') {
+                event.preventDefault()
+                add()
+              }
+            }}
+          />
+          <button className="button ghost" type="button" onClick={add}>
+            Adicionar
+          </button>
+        </div>
+      )}
+      {rejectHint && <small className="field-error">{rejectHint}</small>}
+    </div>
+  )
 }
 
 export function ConfirmDialog({ question, consequence, actionLabel, onCancel, onConfirm }: { question: string; consequence?: string; actionLabel: string; onCancel: () => void; onConfirm: () => void }) {

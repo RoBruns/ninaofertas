@@ -7,6 +7,7 @@ from typing import Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
+from core.filter_terms import dedupe_termos
 from core.safety import validate_safe_pacing
 
 FILTER_KEYS = {
@@ -95,6 +96,31 @@ class Filters(BaseModel):
     uma_loja_por_ciclo: bool = False
     ml_ignora_desconto_e_vendas: bool = False
     ml_categoria_dispensa_nicho: bool = False
+
+    @field_validator(
+        "palavras_chave",
+        "termos_busca",
+        "bloquear_produtos",
+        "bloquear_termos",
+        "excecoes_bloqueio",
+        mode="before",
+    )
+    @classmethod
+    def _normaliza_listas_nicho(cls, value: object) -> list[str]:
+        if value is None:
+            return []
+        if not isinstance(value, list):
+            raise TypeError("lista de termos esperada")
+        return dedupe_termos([str(item) for item in value])
+
+    @field_validator("lojas", "categorias_meli", mode="before")
+    @classmethod
+    def _normaliza_listas_livres(cls, value: object) -> list[str]:
+        if value is None:
+            return []
+        if not isinstance(value, list):
+            raise TypeError("lista esperada")
+        return dedupe_termos([str(item) for item in value], min_len=1)
 
 
 class Pacing(BaseModel):

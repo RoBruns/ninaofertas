@@ -1,5 +1,11 @@
 # Roadmap de implementação
 
+## Filtros do espelho (termos) — 2026-12-16
+
+Labels na ficha do bot: nicho do espelho vs termos de busca (scraper).
+Dedupe sem acento no save; termos &lt; 3 letras ignorados; 3 letras com borda
+direita. Texto do nicho sem corte em 200 chars. Skip loga “nenhum termo casou”.
+
 ## Espelho: Resgate aqui + Compre aqui (estilo Gio) — 2026-12-08
 
 Na Shopee a Gio manda cupom só com link (`Resgate aqui`), sem código. O
