@@ -438,6 +438,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/phones/mirror-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Mirror Sources
+         * @description Grupos de origem que os bots desta conta podem espelhar.
+         */
+        get: operations["list_mirror_sources_api_phones_mirror_sources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/phones/{phone_id}": {
         parameters: {
             query?: never;
@@ -1650,30 +1670,6 @@ export interface paths {
         patch: operations["update_tenant_api_platform_tenants__tenant_id__patch"];
         trace?: never;
     };
-    "/api/platform/mirror/source-groups": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Mirror Source Groups
-         * @description Allowlist que a Nina 1 usa no fan-out + catálogo para o picker.
-         */
-        get: operations["get_mirror_source_groups_api_platform_mirror_source_groups_get"];
-        /**
-         * Put Mirror Source Groups
-         * @description Define até 3 grupos de origem; pending dos demais sai da fila.
-         */
-        put: operations["put_mirror_source_groups_api_platform_mirror_source_groups_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/platform/mirror/purge": {
         parameters: {
             query?: never;
@@ -2837,7 +2833,7 @@ export interface components {
         };
         /**
          * Mirror
-         * @description Espelho: Nina 1 captura; todo bot ativo envia pelo phone dele.
+         * @description Espelho: telefones de escuta capturam; todo bot ativo envia pelo phone dele.
          *
          *     `enabled` fica sempre True (sem toggle). Campo permanece só por compatibilidade
          *     com settings antigos — a API/worker tratam bot ativo como inscrito.
@@ -2850,41 +2846,9 @@ export interface components {
             enabled: boolean;
             /**
              * Source Group Names
-             * @description Canais que só este bot espelha. Vazio = allowlist da plataforma (até 3). Preenchido = só estes nomes, mesmo fora dos 3.
+             * @description Grupos de origem que este bot espelha, entre as fontes dos telefones de escuta. Vazio = todas as fontes da conta.
              */
             source_group_names?: string[];
-        };
-        /**
-         * MirrorSourceGroupsResponse
-         * @description Allowlist ativa da Nina 1 + catálogo para o picker do dashboard.
-         */
-        MirrorSourceGroupsResponse: {
-            /** Selected */
-            selected: string[];
-            /** Candidates */
-            candidates: string[];
-            /**
-             * Max Selected
-             * @default 3
-             */
-            max_selected: number;
-            /** Source */
-            source: string;
-            /**
-             * Pending Skipped
-             * @default 0
-             */
-            pending_skipped: number;
-        };
-        /** MirrorSourceGroupsUpdate */
-        MirrorSourceGroupsUpdate: {
-            /** Names */
-            names?: string[];
-            /**
-             * Reset To Default
-             * @default false
-             */
-            reset_to_default: boolean;
         };
         /** MoneyKPI */
         MoneyKPI: {
@@ -3177,6 +3141,14 @@ export interface components {
             number?: string | null;
             /** Evolution Instance */
             evolution_instance?: string | null;
+            /**
+             * Role
+             * @default send
+             * @enum {string}
+             */
+            role: "listen" | "send" | "both";
+            /** Mirror Sources */
+            mirror_sources?: string[];
         };
         /** PhoneResponse */
         PhoneResponse: {
@@ -3196,10 +3168,12 @@ export interface components {
             /** Evolution Instance */
             evolution_instance: string | null;
             /**
-             * Is Platform Listen
-             * @default false
+             * Role
+             * @enum {string}
              */
-            is_platform_listen: boolean;
+            role: "listen" | "send" | "both";
+            /** Mirror Sources */
+            mirror_sources: string[];
             /**
              * Status
              * @enum {string}
@@ -3235,6 +3209,10 @@ export interface components {
             number?: string | null;
             /** Evolution Instance */
             evolution_instance?: string | null;
+            /** Role */
+            role?: ("listen" | "send" | "both") | null;
+            /** Mirror Sources */
+            mirror_sources?: string[] | null;
         };
         /** PlanCreate */
         PlanCreate: {
@@ -4193,6 +4171,18 @@ export interface components {
             role?: ("admin" | "operator" | "viewer") | null;
             /** Is Active */
             is_active?: boolean | null;
+        };
+        /** MirrorSourceOption */
+        MirrorSourceOption: {
+            /** Name */
+            name: string;
+            /**
+             * Phone Id
+             * Format: uuid
+             */
+            phone_id: string;
+            /** Phone Label */
+            phone_label: string;
         };
     };
     responses: never;
@@ -7057,6 +7047,89 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PhoneResponse"];
+                };
+            };
+            /** @description Não autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Sem permissão */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflito (ex.: entidade em uso) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Dados inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Limite de requisições */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Erro interno */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_mirror_sources_api_phones_mirror_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MirrorSourceOption"][];
                 };
             };
             /** @description Não autenticado */
@@ -15108,176 +15181,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TenantResponse"];
-                };
-            };
-            /** @description Não autenticado */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Sem permissão */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Não encontrado */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Conflito (ex.: entidade em uso) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Dados inválidos */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Limite de requisições */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Erro interno */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    get_mirror_source_groups_api_platform_mirror_source_groups_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MirrorSourceGroupsResponse"];
-                };
-            };
-            /** @description Não autenticado */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Sem permissão */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Não encontrado */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Conflito (ex.: entidade em uso) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Dados inválidos */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Limite de requisições */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Erro interno */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    put_mirror_source_groups_api_platform_mirror_source_groups_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MirrorSourceGroupsUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MirrorSourceGroupsResponse"];
                 };
             };
             /** @description Não autenticado */

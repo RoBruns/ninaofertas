@@ -5,6 +5,7 @@ from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Query, Request
+from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
@@ -14,12 +15,16 @@ from api.deps import get_current_user, get_db, limit_authenticated_write, requir
 from api.errors import APIError
 from api.ratelimit import client_ip
 from api.schemas.common import PaginatedResponse, PaginationParams, paginate
-from api.schemas.phone import CommandResponse, PhoneCreate, PhoneResponse, PhoneUpdate, QRCodeResponse
+from api.schemas.phone import (
+    CommandResponse, MirrorSourceOption, PhoneCreate, PhoneResponse, PhoneUpdate, QRCodeResponse,
+)
 from core.evolution import (
     EvolutionClient, EvolutionUnavailable, EvolutionAlreadyConnected, EvolutionConflict, EvolutionRejected,
 )
 from core.crypto import encrypt, fingerprint
 from core.config_provider import invalidar_cache
+from core.mirror_sources import listen_phones_visiveis, pular_pending_do_telefone
+from core.mirror_webhook import LISTEN_ROLES, ROLE_LISTEN, ensure_listen_webhooks
 from core.models import Bot, Command, Group, Phone, User
 
 router = APIRouter(prefix="/phones", tags=["phones"])
@@ -45,7 +50,8 @@ def _response(phone: Phone, *, query_status: bool = True) -> PhoneResponse:
         has_instance_token=bool(phone.instance_token_ciphertext),
         instance_token_fingerprint=phone.instance_token_fingerprint,
         evolution_instance=phone.evolution_instance,
-        is_platform_listen=bool(getattr(phone, "is_platform_listen", False)),
+        role=phone.role or "send",
+        mirror_sources=list(phone.mirror_sources or []),
         status=status,
         last_seen_at=phone.last_seen_at,
         created_at=phone.created_at,
@@ -64,6 +70,22 @@ def _check_instance(session: Session, admin: User, fields: set[str], instance: s
             query = query.where(Phone.id != phone_id)
         if session.scalar(query) is not None:
             raise APIError(409, "CONFLICT", "Instância já vinculada a outro telefone")
+
+
+def _check_role(session: Session, phone: Phone, role: str) -> None:
+    if role != ROLE_LISTEN:
+        return
+    names = list(session.scalars(select(Bot.name).where(Bot.phone_id == phone.id).order_by(Bot.name)))
+    if names:
+        raise APIError(
+            409, "CONFLICT",
+            f"Este número envia para os bots {', '.join(names)}. Troque o número de envio deles antes.",
+            {"bots": ", ".join(names)},
+        )
+
+
+def _sync_listen_flag(phone: Phone) -> None:
+    phone.is_platform_listen = phone.role in LISTEN_ROLES
 
 
 def _flush_phone(session: Session) -> None:
@@ -93,6 +115,22 @@ def list_phones(
     )
 
 
+@router.get("/mirror-sources", response_model=list[MirrorSourceOption])
+def list_mirror_sources(
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db)],
+) -> list[MirrorSourceOption]:
+    """Grupos de origem que os bots desta conta podem espelhar."""
+    out: list[MirrorSourceOption] = []
+    for phone in listen_phones_visiveis(session, user.tenant_id):
+        label = phone.label if phone.owner_id == user.tenant_id else "Plataforma"
+        out.extend(
+            MirrorSourceOption(name=name, phone_id=phone.id, phone_label=label)
+            for name in phone.mirror_sources or []
+        )
+    return out
+
+
 @router.post("", response_model=PhoneResponse, status_code=201, dependencies=[Depends(limit_authenticated_write)])
 def create_phone(
     payload: PhoneCreate,
@@ -106,13 +144,13 @@ def create_phone(
     phone = Phone(
         id=uuid4(), owner_id=admin.tenant_id, label=payload.label, number=payload.number,
         evolution_instance=payload.evolution_instance, status="unknown",
+        role=payload.role, mirror_sources=payload.mirror_sources,
     )
+    _sync_listen_flag(phone)
     session.add(phone)
     _flush_phone(session)
-    from core.mirror_webhook import ensure_platform_listen_webhook, sync_platform_listen_flags
-
-    sync_platform_listen_flags(session)
-    ensure_platform_listen_webhook(session)
+    if phone.role in LISTEN_ROLES:
+        ensure_listen_webhooks(session)
     response = _response(phone)
     record_audit(session, admin, "phone", str(phone.id), "create", None, response.model_dump(mode="json"), client_ip(request))
     session.commit()
@@ -141,16 +179,23 @@ def update_phone(
         phone.instance_token_ciphertext = None
         phone.instance_token_fingerprint = None
         phone.instance_token_updated_at = None
-    changes.pop("is_platform_listen", None)  # escuta é chumbada no rótulo Nina 1
+    for field in ("role", "mirror_sources"):
+        if field in changes and changes[field] is None:
+            raise APIError(422, "VALIDATION_ERROR", f"{field} não aceita null")
+    if "role" in changes:
+        _check_role(session, phone, changes["role"])
     for field, value in changes.items():
         setattr(phone, field, value)
+    _sync_listen_flag(phone)
     _flush_phone(session)
-    from core.mirror_webhook import ensure_platform_listen_webhook, sync_platform_listen_flags
-
-    sync_platform_listen_flags(session)
-    if "label" in changes or "evolution_instance" in changes:
-        ensure_platform_listen_webhook(session)
+    skipped = 0
+    if "role" in changes or "mirror_sources" in changes:
+        skipped = pular_pending_do_telefone(session, phone)
+    if phone.role in LISTEN_ROLES and ({"role", "evolution_instance"} & changes.keys()):
+        ensure_listen_webhooks(session)
     response = _response(phone)
+    if skipped:
+        logger.info(f"Telefone {phone.label}: {skipped} pendente(s) fora das fontes saíram da fila")
     record_audit(session, admin, "phone", str(phone.id), "update", before, response.model_dump(mode="json"), client_ip(request))
     session.commit()
     return response

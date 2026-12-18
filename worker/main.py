@@ -238,7 +238,7 @@ def main() -> None:
     else:
         logger.info(
             "Modo só espelho (ADR-037): sem scraper/API de produtos. "
-            "Fontes = grupos que a Nina 1 escuta."
+            "Fontes = grupos dos telefones de escuta."
         )
     from worker import whatsapp
 

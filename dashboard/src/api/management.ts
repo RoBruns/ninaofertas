@@ -9,6 +9,18 @@ export type CredentialStatus = components['schemas']['CredentialStatus']
 export type Group = components['schemas']['GroupResponse']
 export type Niche = components['schemas']['NicheResponse']
 export type Phone = components['schemas']['PhoneResponse']
+export type PhoneRole = Phone['role']
+export type MirrorSourceOption = components['schemas']['MirrorSourceOption']
+
+export const phoneRoles: ReadonlyArray<Readonly<{ value: PhoneRole; label: string; description: string }>> = [
+  { value: 'listen', label: 'Só espelha', description: 'Entra nos grupos de origem e lê as ofertas. Nunca envia nada.' },
+  { value: 'send', label: 'Só envia', description: 'Publica as ofertas nos seus grupos. Não lê grupo de ninguém.' },
+  { value: 'both', label: 'Espelha e envia', description: 'Faz as duas coisas. Se for banido, você perde a escuta e o envio juntos.' },
+]
+
+export function phoneRoleLabel(role: PhoneRole) {
+  return phoneRoles.find((item) => item.value === role)?.label ?? role
+}
 export type Platform = components['schemas']['PlatformResponse']
 export type UserResponse = components['schemas']['UserResponse']
 

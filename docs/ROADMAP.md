@@ -1,5 +1,17 @@
 # Roadmap de implementação
 
+## Telefones com papel: espelha, envia ou os dois — 2026-12-18
+
+Depois do banimento do número de envio. Cada telefone tem papel escolhido no
+dashboard e, se escuta, sua lista de grupos de origem (vários números de
+escuta → um de envio). O bot escolhe o número que envia (só `send`/`both`) e
+marca as fontes entre as dos telefones de escuta. Sai a Nina 1 chumbada, o teto
+de 3 e a aba Plataforma → Espelho. Ficha do bot enxuta: Envio, Espelho, O que
+passa, Ritmo, Extras; o que é só da descoberta automática foi para "Avançado".
+Freio anti-ban igual, por conta. Migration 0022 preserva a escuta de hoje.
+ADR-049. **Pendente:** rodar a suíte Python (ambiente local sem Postgres/Python
+funcional nesta máquina) e backup do `nina-db` antes do deploy.
+
 ## Filtros do espelho (termos) — 2026-12-16
 
 Labels na ficha do bot: nicho do espelho vs termos de busca (scraper).

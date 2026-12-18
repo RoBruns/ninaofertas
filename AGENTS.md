@@ -8,7 +8,7 @@ o código vence — e corrija este arquivo.
 
 **Nina Bot**, produto multi-conta de marketing de afiliados. A operação da Nina é
 uma conta interna; cada cliente tem seus próprios usuários e dados operacionais.
-Um worker Python **espelha** ofertas que a **Nina 1** captura em grupos de
+Um worker Python **espelha** ofertas que os **telefones de escuta** capturam em grupos de
 origem (ADR-036/037; scraper/API de produtos desligado por padrão), filtra por
 nicho, gera link de afiliado e publica em **grupos de WhatsApp** pela
 evolution-api. Uma **API FastAPI** e um **dashboard React** configuram e
@@ -48,7 +48,7 @@ nina-worker (APScheduler) ──────────────── nina-
 ```
 
 - **Worker** (`python -m worker.main`): por padrão **só espelho** (ADR-037) — drena
-  `mirror_inbox` a cada 5 s (Nina 1 → nicho/afiliado/freio → envio nos grupos do bot).
+  `mirror_inbox` a cada 5 s (telefones de escuta → nicho/afiliado/freio → envio nos grupos do bot).
   Scraper/API de produtos só com `ENABLE_SCRAPER_DISCOVERY=1`. Também: comandos do
   dashboard, importação de vendas às 06:00, alertas a cada 5 min, recado do Instagram.
 - **API** (`python -m api.serve`, socket IPv4+IPv6): auth JWT + refresh em cookie,
@@ -199,10 +199,11 @@ nina-worker (APScheduler) ──────────────── nina-
 - Fase 7b: as vendas do ML entram sem bot; falta atribuir pela etiqueta (`ml_tag`).
 - ML descoberta automática: HTML e `/highlights` bloqueados (ADR-035); envio via
   `content.produtos_meli` + bookmarklet até haver conta de vendedor ou outra fonte.
-- Espelho WhatsApp (ADR-036/047): o telefone com rótulo **Nina 1** é a escuta
- chumbada. Bot sem `mirror.source_group_names` recebe a allowlist da plataforma
- (até 3). Lista preenchida escuta só esses canais, mesmo fora dos 3, e não
- entra na fila dos outros. `mirror_captures` → `mirror_inbox` por bot →
+- Espelho WhatsApp (ADR-036/047/049): cada telefone tem papel `listen`, `send`
+ ou `both`, escolhido no dashboard. Quem escuta tem `mirror_sources` (grupos
+ de origem); escuta de conta interna alimenta todas as contas, a de cliente só
+ a dele. O bot envia por um telefone `send`/`both` e pode restringir as fontes
+ em `mirror.source_group_names` (vazio = todas). `mirror_captures` → `mirror_inbox` por bot →
  nicho/afiliado/freio → **template do bot** + foto
  da mensagem original (em memória via Evolution) ou CDN do produto + link
  afiliado (sem prefixo de origem) → envio no phone dele. Em produção:

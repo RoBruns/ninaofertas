@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { User } from '../api/client'
-import type { Bot, Group, Phone } from '../api/management'
+import type { Bot, Group, MirrorSourceOption, Phone } from '../api/management'
 import { AuthContext, type AuthContextValue } from '../auth/AuthContext'
 import { ToastProvider } from '../components/Toast'
 import { BotDetail } from './BotDetail'
@@ -18,7 +18,7 @@ const bot: Bot = { is_test: false, archived_at: null, test_source_bot_id: null,
   settings: { schema_version: 1, filters: { preco_minimo: 20, preco_maximo: 5000, desconto_minimo: 15, max_vendas: 20, origem_produtos: 'novidades', min_vendas: 100, comissao_minima_reais: 0, prioridade_loja: 'alternar', publico_alvo: '', classificador_publico: 'jev', relevancia_minima: 0.6, max_idade_oferta_horas: 0, uma_loja_por_ciclo: false, ml_ignora_desconto_e_vendas: false, ml_categoria_dispensa_nicho: false }, pacing: { max_ofertas_por_ciclo: 1, intervalo_minutos_entre_ofertas: 5, max_ofertas_por_rajada: 3, janela_rajada_minutos: 15, pausa_entre_rajadas_minutos: 35, max_ofertas_por_hora: 6, max_ofertas_por_dia: 80, max_ofertas_globais_por_hora: 8, max_ofertas_globais_por_dia: 90, dedup_horas_produto: 24 },   content: { recado_instagram: false, aceitar_cupons: true, aceitar_campanhas: false, cupom_venda_indireta: true, max_cupons_por_dia: 2, intervalo_cupom_minutos: 90, cupons_meli: [], produtos_meli: [], baseline_ciclos: 5, cartao_so_foto: false }, schedule: { check_interval: 60, quiet_hours: { start: '23:00', end: '07:00' } } },
   last_run_at: null, last_success_at: null, created_at: '2026-09-23T10:00:00Z', updated_at: '2026-09-23T10:00:00Z',
 }
-const phone: Phone = { has_instance_token: false, instance_token_fingerprint: null, is_platform_listen: false, id: 'phone-1', label: 'Principal', number: '5511999999999', evolution_instance: 'nina', status: 'connected', last_seen_at: null, created_at: '2026-09-23T10:00:00Z' }
+const phone: Phone = { has_instance_token: false, instance_token_fingerprint: null, role: 'send', mirror_sources: [], id: 'phone-1', label: 'Principal', number: '5511999999999', evolution_instance: 'nina', status: 'connected', last_seen_at: null, created_at: '2026-09-23T10:00:00Z' }
 const group: Group = { id: 'group-1', phone_id: 'phone-1', whatsapp_id: '123@g.us', name: 'Promoções', participants: 100, is_announce: true, bot_is_admin: false, status: 'active', discovered_at: null, last_synced_at: null, warning: 'Grupo somente-admins e o bot não é admin: mensagens não serão entregues' }
 
 function json(value: unknown, status = 200) { return new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } }) }
@@ -29,7 +29,9 @@ function Providers({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={queryClient}><ToastProvider><AuthContext.Provider value={auth}>{children}</AuthContext.Provider></ToastProvider></QueryClientProvider>
 }
 
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+let mirrorSources: MirrorSourceOption[] = []
+
+afterEach(() => { mirrorSources = []; vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 it.each([10000, 60000])('renova QR automaticamente e fecha ao conectar (validade %i ms)', async (validity) => {
   vi.useFakeTimers()
@@ -72,15 +74,15 @@ it('sincroniza token ausente e atualiza seu selo', async () => {
   }))
   render(<Providers><MemoryRouter><PhonesGroups /></MemoryRouter></Providers>)
   await userEvent.setup().click(await screen.findByRole('button', { name: 'Sincronizar token' }))
-  expect(await screen.findByText('Token da instância: OK')).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Sincronizar token' })).not.toBeInTheDocument()
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Sincronizar token' })).not.toBeInTheDocument())
+  expect(screen.queryByText('Sem token')).not.toBeInTheDocument()
 })
 
 it('explica indisponibilidade do servidor ao conectar', async () => {
   vi.stubGlobal('fetch', vi.fn(async (request: Request) => {
     const path = new URL(request.url).pathname
     if (path.endsWith('/instance')) return json({ error: { code: 'SERVICE_UNAVAILABLE', message: 'evolution-api indisponível' } }, 503)
-    if (path === '/api/phones') return json({ items: [phone] })
+    if (path === '/api/phones') return json({ items: [{ ...phone, status: 'disconnected' }] })
     return json({ items: [] })
   }))
   render(<Providers><MemoryRouter><PhonesGroups /></MemoryRouter></Providers>)
@@ -94,6 +96,7 @@ it('pagina o histórico de execuções do bot', async () => {
     const url = new URL(request.url); urls.push(url)
     if (url.pathname === '/api/bots/bot-1') return json(bot)
     if (url.pathname === '/api/niches') return json([])
+    if (url.pathname === '/api/phones/mirror-sources') return json([])
     if (url.pathname.endsWith('/runs')) {
       const page = Number(url.searchParams.get('page'))
       return json({ items: [{ id: page, started_at: '2026-10-13T12:00:00Z', kind: `Execução ${page}`, status: 'success', offers_found: 1, offers_sent: 1 }], total: 26, page, page_size: 25 })
@@ -167,6 +170,7 @@ it('configura origem e vendas mínimas sem alterar o padrão dos bots existentes
     if (request.method === 'PATCH') { saved = await request.json(); return json(bot) }
     if (path === '/api/bots/bot-1') return json(bot)
     if (path === '/api/niches') return json([])
+    if (path === '/api/phones/mirror-sources') return json(mirrorSources)
     if (path === '/api/phones') return json({ items: [phone] })
     if (path === '/api/groups') return json({ items: [group] })
     if (path === '/api/accounts' || path.endsWith('/runs') || path.endsWith('/config-backups')) return json({ items: [] })
@@ -196,6 +200,7 @@ it('prioriza o Mercado Livre e grava a loja na frente sem mudar o revezamento pa
     if (request.method === 'PATCH') { saved = await request.json(); return json(bot) }
     if (path === '/api/bots/bot-1') return json(bot)
     if (path === '/api/niches') return json([])
+    if (path === '/api/phones/mirror-sources') return json(mirrorSources)
     if (path === '/api/phones') return json({ items: [phone] })
     if (path === '/api/groups') return json({ items: [group] })
     if (path === '/api/accounts' || path.endsWith('/runs') || path.endsWith('/config-backups')) return json({ items: [] })
@@ -218,6 +223,7 @@ it('coloca a Amazon na frente quando a prioridade da loja é Amazon', async () =
     if (request.method === 'PATCH') { saved = await request.json(); return json(bot) }
     if (path === '/api/bots/bot-1') return json(bot)
     if (path === '/api/niches') return json([])
+    if (path === '/api/phones/mirror-sources') return json(mirrorSources)
     if (path === '/api/phones') return json({ items: [phone] })
     if (path === '/api/groups') return json({ items: [group] })
     if (path === '/api/accounts' || path.endsWith('/runs') || path.endsWith('/config-backups')) return json({ items: [] })
@@ -240,6 +246,7 @@ it('permite colar links de cupom ML com espaços no título', async () => {
     if (request.method === 'PATCH') { saved = await request.json(); return json(bot) }
     if (path === '/api/bots/bot-1') return json(bot)
     if (path === '/api/niches') return json([])
+    if (path === '/api/phones/mirror-sources') return json(mirrorSources)
     if (path === '/api/phones') return json({ items: [phone] })
     if (path === '/api/groups') return json({ items: [group] })
     if (path === '/api/accounts' || path.endsWith('/runs') || path.endsWith('/config-backups')) return json({ items: [] })
@@ -280,6 +287,7 @@ it('permite ligar envio de cupons e alterar o intervalo', async () => {
     if (request.method === 'PATCH') { saved = await request.json(); return json(botOff) }
     if (path === '/api/bots/bot-1') return json(botOff)
     if (path === '/api/niches') return json([])
+    if (path === '/api/phones/mirror-sources') return json(mirrorSources)
     if (path === '/api/phones') return json({ items: [phone] })
     if (path === '/api/groups') return json({ items: [group] })
     if (path === '/api/accounts' || path.endsWith('/runs') || path.endsWith('/config-backups')) return json({ items: [] })
@@ -309,6 +317,7 @@ it('configura público e relevância, exibindo o limiar somente com público pre
     if (request.method === 'PATCH') { saved = await request.json(); return json(bot) }
     if (path === '/api/bots/bot-1') return json(bot)
     if (path === '/api/niches') return json([])
+    if (path === '/api/phones/mirror-sources') return json(mirrorSources)
     if (path === '/api/phones') return json({ items: [phone] })
     if (path === '/api/groups') return json({ items: [group] })
     if (path === '/api/accounts' || path.endsWith('/runs') || path.endsWith('/config-backups')) return json({ items: [] })
@@ -346,6 +355,7 @@ it('navega para a cópia ao duplicar bot', async () => {
     if (request.method === 'POST' && path.endsWith('/duplicate')) return json(copy, 201)
     if (path.endsWith('/health')) return json({ status: 'ok', message: 'Funcionando', last_run_status: null, last_run_at: null, credential_issues: [], group_issues: [] })
     if (path === '/api/niches') return json([])
+    if (path === '/api/phones/mirror-sources') return json(mirrorSources)
     if (path === '/api/phones') return json({ items: [phone], total: 1, page: 1, page_size: 100 })
     return json({ items: [bot], total: 1, page: 1, page_size: 100 })
   }))
@@ -362,6 +372,7 @@ it('mantém o erro 422 de risco de ban junto ao campo de ritmo', async () => {
     if (request.method === 'PATCH') return json({ error: { message: 'Este ritmo aumenta o risco de banimento do número', fields: { 'settings.pacing.max_ofertas_por_hora': 'acima do limite seguro' } } }, 422)
     if (path === '/api/bots/bot-1') return json(bot)
     if (path === '/api/niches') return json([])
+    if (path === '/api/phones/mirror-sources') return json(mirrorSources)
     if (path === '/api/phones') return json({ items: [phone], total: 1, page: 1, page_size: 100 })
     if (path === '/api/groups') return json({ items: [group], total: 1, page: 1, page_size: 200 })
     if (path === '/api/accounts') return json({ items: [], total: 0, page: 1, page_size: 200 })
@@ -378,26 +389,24 @@ it('mantém o erro 422 de risco de ban junto ao campo de ritmo', async () => {
 })
 
 it('marca um canal de origem só deste bot', async () => {
+  mirrorSources = [
+    { name: 'MELHORES OFERTAS', phone_id: 'phone-2', phone_label: 'Escuta 1' },
+    { name: 'Tech do Dia', phone_id: 'phone-2', phone_label: 'Escuta 1' },
+    { name: 'tech do dia', phone_id: 'phone-3', phone_label: 'Escuta 2' },
+  ]
   vi.stubGlobal('fetch', vi.fn(async (request: Request) => {
     const path = new URL(request.url).pathname
     if (path === '/api/bots/bot-1') return json(bot)
     if (path === '/api/niches') return json([])
-    if (path === '/api/platform/mirror/source-groups') {
-      return json({
-        selected: ['MELHORES OFERTAS'],
-        candidates: ['MELHORES OFERTAS', 'Tech do Dia'],
-        max_selected: 3,
-        source: 'database',
-        pending_skipped: 0,
-      })
-    }
+    if (path === '/api/phones/mirror-sources') return json(mirrorSources)
     if (path.endsWith('/runs')) return json({ items: [], total: 0, page: 1, page_size: 25 })
     if (path.endsWith('/health')) return json({ status: 'ok', message: 'Funcionando' })
     return json({ items: [] })
   }))
   render(<Providers><MemoryRouter initialEntries={['/bots/bot-1']}><Routes><Route path="/bots/:id" element={<BotDetail />} /></Routes></MemoryRouter></Providers>)
-  const tech = await screen.findByRole('checkbox', { name: 'Tech do Dia' })
+  const tech = await screen.findByRole('checkbox', { name: /Tech do Dia/ })
   expect(tech).not.toBeChecked()
+  expect(screen.getByText('Escuta 1, Escuta 2')).toBeInTheDocument()
   await userEvent.setup().click(tech)
-  expect(screen.getByRole('textbox', { name: /Canais deste bot/ })).toHaveValue('Tech do Dia')
+  expect(tech).toBeChecked()
 })

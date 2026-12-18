@@ -873,7 +873,7 @@ Cupom continua com o card impresso, que é a imagem dele.
 da prévia. Mensagem nova não usa esse endereço.
 
 ## ADR-047 — Origem do espelho escolhida por bot
-**Data:** 2026-12-14 · **Status:** aceita · **Decisor:** dono
+**Data:** 2026-12-14 · **Status:** substituída em parte pela ADR-049 (escuta e teto de 3) · **Decisor:** dono
 
 O teto de 3 grupos (ADR-043) é a escuta padrão de todo bot sem lista própria.
 Um nicho novo (tech) precisa de canais que não cabem nesses 3, sem despejar
@@ -907,3 +907,38 @@ envio por falha de createLink é aceitável; misturar comissão entre contas
 não é.
 
 
+
+## ADR-049 — Papel do telefone: espelha, envia ou os dois
+**Data:** 2026-12-18 · **Status:** aceita · **Decisor:** dono
+
+O número que **enviava** ofertas foi banido. A escuta era um telefone só,
+chumbado pelo rótulo "Nina 1", com allowlist global de até 3 grupos editada na
+aba Plataforma; quem enviava e quem ouvia não ficava claro no dashboard.
+
+Decisão:
+- `phones.role` ∈ `listen` (só espelha), `send` (só envia, padrão) e `both`.
+  O papel é escolhido no cadastro do telefone; o rótulo não tem mais efeito.
+- Cada telefone de escuta tem sua lista `phones.mirror_sources` (nomes de
+  grupo, até 40). Vários números podem ouvir grupos diferentes e alimentar o
+  mesmo número de envio. Mensagem de grupo fora da lista do telefone não é
+  capturada (nem baixa mídia).
+- Escuta de conta interna alimenta os bots de todas as contas; escuta de
+  cliente alimenta só os bots da própria conta.
+- `mirror.source_group_names` do bot restringe dentro das fontes visíveis;
+  vazio = todas. Acaba o teto de 3 — a validade da fila (2 h produto, 20 min
+  cupom) limita oferta velha.
+- O número do bot precisa ser `send` ou `both`: 422 no `phone_id` e ativação
+  bloqueada. Virar `listen` um número que envia para bots → 409.
+- Saem `GET/PUT /api/platform/mirror/source-groups` e `MIRROR_SOURCE_GROUPS`
+  (só a migration 0022 ainda lê, para preservar a lista em produção).
+- **Freio anti-ban inalterado**: os tetos seguem por conta; vários números de
+  envio da mesma conta dividem o mesmo limite.
+
+A migration 0022 transforma a Nina 1 em `listen` com a allowlist efetiva mais
+as listas próprias dos bots, e grava a allowlist explícita nos bots que não
+tinham lista — o envio do dia do deploy fica igual. `is_platform_listen` segue
+sincronizado com o papel durante a transição.
+
+**Alternativas:** manter a Nina 1 e só subir o teto — não separa leitura de
+envio, que é o que protege o número; teto anti-ban por telefone — dobraria o
+volume da conta com dois números de envio (recusado pelo dono).

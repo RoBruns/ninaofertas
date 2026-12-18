@@ -3994,6 +3994,107 @@
     }
    }
   },
+  "/api/phones/mirror-sources": {
+   "get": {
+    "tags": [
+     "phones"
+    ],
+    "summary": "List Mirror Sources",
+    "description": "Grupos de origem que os bots desta conta podem espelhar.",
+    "operationId": "list_mirror_sources_api_phones_mirror_sources_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/MirrorSourceOption"
+         },
+         "title": "Response List Mirror Sources Api Phones Mirror Sources Get"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Não autenticado",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Sem permissão",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Não encontrado",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Conflito (ex.: entidade em uso)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Dados inválidos",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Limite de requisições",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Erro interno",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/phones/{phone_id}": {
    "patch": {
     "tags": [
@@ -5054,6 +5155,16 @@
      "required": true
     },
     "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GroupResponse"
+        }
+       }
+      }
+     },
      "201": {
       "description": "Successful Response",
       "content": {
@@ -5130,16 +5241,6 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      }
-     },
-     "200": {
-      "description": "OK",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/GroupResponse"
         }
        }
       }
@@ -15921,208 +16022,6 @@
     }
    }
   },
-  "/api/platform/mirror/source-groups": {
-   "get": {
-    "tags": [
-     "platform"
-    ],
-    "summary": "Get Mirror Source Groups",
-    "description": "Allowlist que a Nina 1 usa no fan-out + catálogo para o picker.",
-    "operationId": "get_mirror_source_groups_api_platform_mirror_source_groups_get",
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/MirrorSourceGroupsResponse"
-        }
-       }
-      }
-     },
-     "401": {
-      "description": "Não autenticado",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      }
-     },
-     "403": {
-      "description": "Sem permissão",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      }
-     },
-     "404": {
-      "description": "Não encontrado",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      }
-     },
-     "409": {
-      "description": "Conflito (ex.: entidade em uso)",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      }
-     },
-     "422": {
-      "description": "Dados inválidos",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      }
-     },
-     "429": {
-      "description": "Limite de requisições",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      }
-     },
-     "500": {
-      "description": "Erro interno",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      }
-     }
-    },
-    "security": [
-     {
-      "HTTPBearer": []
-     }
-    ]
-   },
-   "put": {
-    "tags": [
-     "platform"
-    ],
-    "summary": "Put Mirror Source Groups",
-    "description": "Define até 3 grupos de origem; pending dos demais sai da fila.",
-    "operationId": "put_mirror_source_groups_api_platform_mirror_source_groups_put",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/MirrorSourceGroupsUpdate"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/MirrorSourceGroupsResponse"
-        }
-       }
-      }
-     },
-     "401": {
-      "description": "Não autenticado",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      }
-     },
-     "403": {
-      "description": "Sem permissão",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      }
-     },
-     "404": {
-      "description": "Não encontrado",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      }
-     },
-     "409": {
-      "description": "Conflito (ex.: entidade em uso)",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      }
-     },
-     "422": {
-      "description": "Dados inválidos",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      }
-     },
-     "429": {
-      "description": "Limite de requisições",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      }
-     },
-     "500": {
-      "description": "Erro interno",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      }
-     }
-    },
-    "security": [
-     {
-      "HTTPBearer": []
-     }
-    ]
-   }
-  },
   "/api/platform/mirror/purge": {
    "post": {
     "tags": [
@@ -18176,13 +18075,13 @@
      },
      "max_cupons_por_dia": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Max Cupons Por Dia",
       "default": 2
      },
      "intervalo_cupom_minutos": {
       "type": "integer",
-      "minimum": 15.0,
+      "minimum": 15,
       "title": "Intervalo Cupom Minutos",
       "default": 90
      },
@@ -18205,7 +18104,7 @@
      },
      "baseline_ciclos": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Baseline Ciclos",
       "default": 5
      },
@@ -18968,19 +18867,19 @@
     "properties": {
      "preco_minimo": {
       "type": "number",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Preco Minimo",
       "default": 20
      },
      "preco_maximo": {
       "type": "number",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Preco Maximo",
       "default": 5000
      },
      "desconto_minimo": {
       "type": "number",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Desconto Minimo",
       "default": 15
      },
@@ -19035,7 +18934,7 @@
      },
      "max_vendas": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Max Vendas",
       "default": 20
      },
@@ -19066,20 +18965,20 @@
      },
      "relevancia_minima": {
       "type": "number",
-      "maximum": 1.0,
-      "minimum": 0.0,
+      "maximum": 1,
+      "minimum": 0,
       "title": "Relevancia Minima",
       "default": 0.6
      },
      "min_vendas": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Min Vendas",
       "default": 100
      },
      "comissao_minima_reais": {
       "type": "number",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Comissao Minima Reais",
       "default": 0
      },
@@ -19097,7 +18996,7 @@
      },
      "max_idade_oferta_horas": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Max Idade Oferta Horas",
       "default": 0
      },
@@ -19223,7 +19122,7 @@
       "anyOf": [
        {
         "type": "integer",
-        "minimum": 0.0
+        "minimum": 0
        },
        {
         "type": "null"
@@ -19462,7 +19361,7 @@
       "anyOf": [
        {
         "type": "integer",
-        "minimum": 0.0
+        "minimum": 0
        },
        {
         "type": "null"
@@ -19982,71 +19881,12 @@
       "type": "array",
       "maxItems": 40,
       "title": "Source Group Names",
-      "description": "Canais que só este bot espelha. Vazio = allowlist da plataforma (até 3). Preenchido = só estes nomes, mesmo fora dos 3."
+      "description": "Grupos de origem que este bot espelha, entre as fontes dos telefones de escuta. Vazio = todas as fontes da conta."
      }
     },
     "type": "object",
     "title": "Mirror",
-    "description": "Espelho: Nina 1 captura; todo bot ativo envia pelo phone dele.\n\n`enabled` fica sempre True (sem toggle). Campo permanece só por compatibilidade\ncom settings antigos — a API/worker tratam bot ativo como inscrito."
-   },
-   "MirrorSourceGroupsResponse": {
-    "properties": {
-     "selected": {
-      "items": {
-       "type": "string"
-      },
-      "type": "array",
-      "title": "Selected"
-     },
-     "candidates": {
-      "items": {
-       "type": "string"
-      },
-      "type": "array",
-      "title": "Candidates"
-     },
-     "max_selected": {
-      "type": "integer",
-      "title": "Max Selected",
-      "default": 3
-     },
-     "source": {
-      "type": "string",
-      "title": "Source"
-     },
-     "pending_skipped": {
-      "type": "integer",
-      "title": "Pending Skipped",
-      "default": 0
-     }
-    },
-    "type": "object",
-    "required": [
-     "selected",
-     "candidates",
-     "source"
-    ],
-    "title": "MirrorSourceGroupsResponse",
-    "description": "Allowlist ativa da Nina 1 + catálogo para o picker do dashboard."
-   },
-   "MirrorSourceGroupsUpdate": {
-    "properties": {
-     "names": {
-      "items": {
-       "type": "string"
-      },
-      "type": "array",
-      "maxItems": 3,
-      "title": "Names"
-     },
-     "reset_to_default": {
-      "type": "boolean",
-      "title": "Reset To Default",
-      "default": false
-     }
-    },
-    "type": "object",
-    "title": "MirrorSourceGroupsUpdate"
+    "description": "Espelho: telefones de escuta capturam; todo bot ativo envia pelo phone dele.\n\n`enabled` fica sempre True (sem toggle). Campo permanece só por compatibilidade\ncom settings antigos — a API/worker tratam bot ativo como inscrito."
    },
    "MoneyKPI": {
     "properties": {
@@ -20353,62 +20193,62 @@
     "properties": {
      "max_ofertas_por_ciclo": {
       "type": "integer",
-      "minimum": 1.0,
+      "minimum": 1,
       "title": "Max Ofertas Por Ciclo",
       "default": 1
      },
      "intervalo_minutos_entre_ofertas": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Intervalo Minutos Entre Ofertas",
       "default": 5
      },
      "max_ofertas_por_rajada": {
       "type": "integer",
-      "minimum": 1.0,
+      "minimum": 1,
       "title": "Max Ofertas Por Rajada",
       "default": 3
      },
      "janela_rajada_minutos": {
       "type": "integer",
-      "minimum": 1.0,
+      "minimum": 1,
       "title": "Janela Rajada Minutos",
       "default": 15
      },
      "pausa_entre_rajadas_minutos": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Pausa Entre Rajadas Minutos",
       "default": 35
      },
      "max_ofertas_por_hora": {
       "type": "integer",
-      "minimum": 1.0,
+      "minimum": 1,
       "title": "Max Ofertas Por Hora",
       "default": 6
      },
      "max_ofertas_por_dia": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Max Ofertas Por Dia",
       "default": 80
      },
      "max_ofertas_globais_por_hora": {
       "type": "integer",
-      "minimum": 1.0,
+      "minimum": 1,
       "title": "Max Ofertas Globais Por Hora",
       "default": 8
      },
      "max_ofertas_globais_por_dia": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Max Ofertas Globais Por Dia",
       "default": 90
      },
      "dedup_horas_produto": {
       "type": "integer",
-      "maximum": 168.0,
-      "minimum": 1.0,
+      "maximum": 168,
+      "minimum": 1,
       "title": "Dedup Horas Produto",
       "default": 24
      }
@@ -20850,6 +20690,23 @@
        }
       ],
       "title": "Evolution Instance"
+     },
+     "role": {
+      "type": "string",
+      "enum": [
+       "listen",
+       "send",
+       "both"
+      ],
+      "title": "Role",
+      "default": "send"
+     },
+     "mirror_sources": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "title": "Mirror Sources"
      }
     },
     "type": "object",
@@ -20906,10 +20763,21 @@
       ],
       "title": "Evolution Instance"
      },
-     "is_platform_listen": {
-      "type": "boolean",
-      "title": "Is Platform Listen",
-      "default": false
+     "role": {
+      "type": "string",
+      "enum": [
+       "listen",
+       "send",
+       "both"
+      ],
+      "title": "Role"
+     },
+     "mirror_sources": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "title": "Mirror Sources"
      },
      "status": {
       "type": "string",
@@ -20948,6 +20816,8 @@
      "has_instance_token",
      "instance_token_fingerprint",
      "evolution_instance",
+     "role",
+     "mirror_sources",
      "status",
      "last_seen_at",
      "created_at"
@@ -21028,6 +20898,36 @@
        }
       ],
       "title": "Evolution Instance"
+     },
+     "role": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "listen",
+         "send",
+         "both"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Role"
+     },
+     "mirror_sources": {
+      "anyOf": [
+       {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mirror Sources"
      }
     },
     "type": "object",
@@ -21098,17 +20998,17 @@
     "properties": {
      "max_bots": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Max Bots"
      },
      "max_phones": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Max Phones"
      },
      "max_groups": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Max Groups"
      }
     },
@@ -21359,7 +21259,7 @@
      },
      "position": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Position"
      }
     },
@@ -21683,7 +21583,7 @@
     "properties": {
      "check_interval": {
       "type": "integer",
-      "minimum": 1.0,
+      "minimum": 1,
       "title": "Check Interval",
       "default": 60
      },
@@ -22434,7 +22334,7 @@
      },
      "position": {
       "type": "integer",
-      "minimum": 0.0,
+      "minimum": 0,
       "title": "Position"
      }
     },
@@ -22703,7 +22603,7 @@
       "anyOf": [
        {
         "type": "integer",
-        "minimum": 0.0
+        "minimum": 0
        },
        {
         "type": "null"
@@ -22766,7 +22666,7 @@
       "anyOf": [
        {
         "type": "integer",
-        "minimum": 0.0
+        "minimum": 0
        },
        {
         "type": "null"
@@ -23460,6 +23360,30 @@
     "additionalProperties": false,
     "type": "object",
     "title": "UserUpdate"
+   },
+   "MirrorSourceOption": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "phone_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Phone Id"
+     },
+     "phone_label": {
+      "type": "string",
+      "title": "Phone Label"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "phone_id",
+     "phone_label"
+    ],
+    "title": "MirrorSourceOption"
    }
   },
   "securitySchemes": {

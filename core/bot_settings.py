@@ -247,7 +247,7 @@ class Attribution(BaseModel):
 
 
 class Mirror(BaseModel):
-    """Espelho: Nina 1 captura; todo bot ativo envia pelo phone dele.
+    """Espelho: telefones de escuta capturam; todo bot ativo envia pelo phone dele.
 
     `enabled` fica sempre True (sem toggle). Campo permanece só por compatibilidade
     com settings antigos — a API/worker tratam bot ativo como inscrito.
@@ -261,8 +261,8 @@ class Mirror(BaseModel):
         default_factory=list,
         max_length=40,
         description=(
-            "Canais que só este bot espelha. Vazio = allowlist da plataforma "
-            "(até 3). Preenchido = só estes nomes, mesmo fora dos 3."
+            "Grupos de origem que este bot espelha, entre as fontes dos "
+            "telefones de escuta. Vazio = todas as fontes da conta."
         ),
     )
 

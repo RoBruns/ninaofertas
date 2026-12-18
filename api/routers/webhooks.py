@@ -5,7 +5,6 @@ from __future__ import annotations
 import secrets
 from datetime import datetime, timezone
 from typing import Annotated, Any
-from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import select
@@ -21,8 +20,8 @@ from core.mirror_media import (
     mensagem_tem_imagem,
     midia_do_payload_webhook,
 )
-from core.mirror_sources import allowlist_para_bot
-from core.mirror_webhook import webhook_secret
+from core.mirror_sources import bot_escuta_origem, bots_que_recebem
+from core.mirror_webhook import escuta, webhook_secret
 from core.models import Bot, BotGroup, Group, MirrorCapture, MirrorInbox, Phone
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 
@@ -89,19 +88,16 @@ def _auth_ok(request: Request, token: str | None) -> bool:
     )
 
 
-def _bots_inscritos(session: Session, listen_phone_id: UUID) -> list[tuple[Bot, BotSettings]]:
-    """Todo bot ativo (qualquer tenant), menos o chip de escuta Nina 1.
+def _bots_inscritos(session: Session, phone: Phone) -> list[tuple[Bot, BotSettings]]:
+    """Bots ativos alimentados por este telefone de escuta (ADR-049).
 
     Sem toggle: a inscrição no espelho é automática (ADR-036).
     """
-    bots = session.scalars(select(Bot).where(Bot.status == "active")).all()
     out: list[tuple[Bot, BotSettings]] = []
-    for bot in bots:
+    for bot in bots_que_recebem(session, phone):
         try:
             settings = BotSettings.model_validate(bot.settings or {})
         except Exception:
-            continue
-        if bot.phone_id and bot.phone_id == listen_phone_id:
             continue
         out.append((bot, settings))
     return out
@@ -136,14 +132,13 @@ async def evolution_messages(
     phone = session.scalar(select(Phone).where(Phone.evolution_instance == instance))
     if phone is None:
         return {"accepted": 0, "ignored": "phone"}
-    from core.mirror_webhook import sync_platform_listen_flags
+    if not escuta(phone):
+        return {"accepted": 0, "ignored": "not_listen"}
+    fontes = list(phone.mirror_sources or [])
+    if not fontes:
+        return {"accepted": 0, "ignored": "no_sources"}
 
-    sync_platform_listen_flags(session)
-    session.refresh(phone)
-    if not phone.is_platform_listen:
-        return {"accepted": 0, "ignored": "not_platform_listen"}
-
-    candidatos = _bots_inscritos(session, phone.id)
+    candidatos = _bots_inscritos(session, phone)
     if not candidatos:
         return {"accepted": 0, "ignored": "no_bot"}
 
@@ -179,6 +174,8 @@ async def evolution_messages(
                 if isinstance(raw, str) and raw.strip():
                     nome_grupo = raw.strip()
                     break
+        if not nome_na_allowlist(nome_grupo, fontes):
+            continue
 
         # Captura neutra. Foto anexada ou miniatura da prévia do link.
         media_path = midia_do_payload_webhook(message_obj)
@@ -238,8 +235,7 @@ async def evolution_messages(
             )
             if remote in dest_ids:
                 continue
-            allow = allowlist_para_bot(settings.mirror.source_group_names)
-            if not nome_na_allowlist(nome_grupo, allow):
+            if not bot_escuta_origem(nome_grupo, fontes, settings.mirror.source_group_names):
                 continue
             inbox_stmt = (
                 insert(MirrorInbox)

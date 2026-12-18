@@ -23,7 +23,7 @@ from core.mirror_media import (
     resolver_imagem_espelho,
     titulo_pagina_visto,
 )
-from core.mirror_webhook import ensure_platform_listen_webhook
+from core.mirror_webhook import ensure_listen_webhooks
 from core.models import MirrorInbox, Phone
 from core.platforms import affiliate
 from core.platforms.base import OfertaCapturada
@@ -684,14 +684,14 @@ def processar_pendentes() -> int:
 
 
 def garantir_webhooks(*, forcar: bool = False) -> None:
-    """Reaplica webhook na instância de escuta da plataforma (Nina 1)."""
+    """Reaplica o webhook em todo telefone de escuta."""
     global _ultimo_webhook_ts
     agora = time.monotonic()
     if not forcar and (agora - _ultimo_webhook_ts) < _WEBHOOK_TTL_S:
         return
     with db.get_session() as session:
-        status = ensure_platform_listen_webhook(session)
-        logger.info(f"[espelho] webhook plataforma: {status}")
+        status = ensure_listen_webhooks(session)
+        logger.info(f"[espelho] webhook escuta: {status}")
     _ultimo_webhook_ts = agora
 
 

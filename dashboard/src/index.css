@@ -319,6 +319,22 @@ select, .field select, .filter-field select, .inline-form select {
 .selection-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .selection-columns fieldset { display: grid; align-content: start; gap: .7rem; margin: 0; padding: .9rem 1rem 1rem; border: 1px solid var(--line); border-radius: 10px; }
 .selection-columns legend { padding: 0 .35rem; font-weight: 650; }
+.role-picker { display: grid; gap: .6rem; margin: 0; padding: 0; border: 0; }
+.role-picker legend { margin-bottom: .4rem; font-weight: 650; }
+.role-option { display: grid; grid-template-columns: auto 1fr; column-gap: .6rem; row-gap: .15rem; padding: .7rem .85rem; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.role-option input { grid-row: span 2; margin-top: .2rem; }
+.role-option small { color: var(--muted); }
+.role-option.selected { border-color: var(--ink); background: var(--blue-soft); }
+.source-list { display: grid; gap: .55rem; margin: 0; padding: .9rem 1rem 1rem; border: 1px solid var(--line); border-radius: 10px; }
+.source-list legend { padding: 0 .35rem; font-weight: 650; }
+.source-list .check small { margin-left: auto; color: var(--muted); }
+.inline-add { display: flex; gap: .5rem; }
+.inline-add input { flex: 1; }
+.advanced-panel summary { cursor: pointer; font-weight: 650; }
+.advanced-panel[open] summary { margin-bottom: .8rem; }
+.status-badge.role-listen { color: var(--blue-ink); background: var(--blue-soft); }
+.status-badge.role-send { color: var(--green-ink); background: var(--green-soft); }
+.status-badge.role-both { color: var(--amber-ink); background: var(--amber-soft); }
 .form-actions { justify-content: flex-end; margin-top: .25rem; }
 .bot-editor { display: grid; gap: 0; }
 .pacing-panel.has-error { border-color: color-mix(in srgb, var(--red) 55%, var(--line)); }

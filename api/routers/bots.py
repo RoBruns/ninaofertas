@@ -31,6 +31,7 @@ from api.schemas.bot import (
 from api.schemas.common import PaginatedResponse, PaginationParams, paginate
 from api.schemas.phone import CommandResponse
 from core.bot_settings import BotSettings
+from core.mirror_webhook import SEND_ROLES
 from core.models import (
     AutomationRun,
     Bot,
@@ -50,6 +51,7 @@ router = APIRouter(prefix="/bots", tags=["bots"])
 AdminUser = Annotated[User, Depends(require_role("admin"))]
 OperatorUser = Annotated[User, Depends(require_role("operator", "admin"))]
 ACTIVATION_CONFLICT = "Para ativar o bot, falta: {}"
+PHONE_LISTEN_ONLY = "Este número está marcado só para espelhar; escolha um número de envio"
 
 
 def _owned(session: Session, bot_id: UUID, owner_id: UUID) -> Bot:
@@ -72,12 +74,15 @@ def _validate_refs(
         is None
     ):
         raise APIError(404, "NOT_FOUND", "Nicho não encontrado")
-    if (
-        phone_id is not None
-        and session.scalar(select(Phone.id).where(Phone.id == phone_id, Phone.owner_id == owner_id))
-        is None
-    ):
+    if phone_id is None:
+        return
+    role = session.scalar(select(Phone.role).where(Phone.id == phone_id, Phone.owner_id == owner_id))
+    if role is None:
         raise APIError(404, "NOT_FOUND", "Telefone não encontrado")
+    if role not in SEND_ROLES:
+        raise APIError(
+            422, "VALIDATION_ERROR", PHONE_LISTEN_ONLY, {"phone_id": PHONE_LISTEN_ONLY}
+        )
 
 
 def _group_ids(session: Session, bot_id: UUID) -> list[UUID]:
@@ -182,6 +187,8 @@ def _ensure_can_activate(session: Session, bot: Bot) -> None:
     phone = session.get(Phone, bot.phone_id) if bot.phone_id is not None else None
     if phone is None:
         missing.append("um telefone")
+    elif phone.role not in SEND_ROLES:
+        missing.append("um telefone de envio (o atual só espelha)")
     elif not phone.evolution_instance:
         missing.append("a instância Evolution do telefone")
     if not _has_publishable_group(session, bot.id):
@@ -647,12 +654,14 @@ def update_bot(
     session.flush()
     if "settings" in changes:
         from core.mirror_sources import allowlist_para_bot, pular_pending_do_bot
-        from core.mirror_webhook import ensure_platform_listen_webhook
+        from core.mirror_webhook import ensure_listen_webhooks
         from loguru import logger
 
         subset = BotSettings.model_validate(bot.settings or {}).mirror.source_group_names
-        skipped = pular_pending_do_bot(session, bot.id, allowlist_para_bot(subset, session))
-        webhook_status = ensure_platform_listen_webhook(session)
+        skipped = pular_pending_do_bot(
+            session, bot.id, allowlist_para_bot(subset, session, bot.owner_id)
+        )
+        webhook_status = ensure_listen_webhooks(session)
         logger.info(
             f"Espelho webhook após salvar bot={bot.slug}: {webhook_status} "
             f"pending_fora={skipped}"

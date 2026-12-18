@@ -1,4 +1,4 @@
-"""Configura o webhook MESSAGES_UPSERT no telefone de escuta da plataforma."""
+"""Configura o webhook MESSAGES_UPSERT nos telefones de escuta (ADR-049)."""
 
 from __future__ import annotations
 
@@ -11,8 +11,12 @@ from sqlalchemy.orm import Session
 from core.evolution import EvolutionClient, EvolutionUnavailable
 from core.models import Phone
 
-# Rótulo fixo da capturadora da plataforma (ADR-036). Não é configurável na API.
-PLATFORM_LISTEN_LABEL = "Nina 1"
+ROLE_LISTEN = "listen"
+ROLE_SEND = "send"
+ROLE_BOTH = "both"
+PHONE_ROLES = (ROLE_LISTEN, ROLE_SEND, ROLE_BOTH)
+LISTEN_ROLES = frozenset({ROLE_LISTEN, ROLE_BOTH})
+SEND_ROLES = frozenset({ROLE_SEND, ROLE_BOTH})
 
 
 def public_api_base_url() -> str:
@@ -31,49 +35,41 @@ def webhook_url() -> str | None:
     return f"{base}/webhooks/evolution?token={secret}"
 
 
-def label_is_platform_listen(label: str | None) -> bool:
-    return (label or "").strip().casefold() == PLATFORM_LISTEN_LABEL.casefold()
+def escuta(phone: Phone | None) -> bool:
+    return phone is not None and (phone.role or ROLE_SEND) in LISTEN_ROLES
 
 
-def sync_platform_listen_flags(session: Session) -> Phone | None:
-    """Garante que só o telefone 'Nina 1' tem is_platform_listen.
+def envia(phone: Phone | None) -> bool:
+    return phone is not None and (phone.role or ROLE_SEND) in SEND_ROLES
 
-    A escuta é chumbada pelo rótulo — não há toggle na API/dashboard.
-    """
-    phones = list(session.scalars(select(Phone).order_by(Phone.created_at)))
-    candidatos = [phone for phone in phones if label_is_platform_listen(phone.label)]
-    if len(candidatos) > 1:
-        logger.warning(
-            f"Há {len(candidatos)} telefones com rótulo '{PLATFORM_LISTEN_LABEL}'; "
-            "usando o mais antigo como escuta da plataforma"
+
+def listen_phones(session: Session) -> list[Phone]:
+    return list(
+        session.scalars(
+            select(Phone).where(Phone.role.in_(LISTEN_ROLES)).order_by(Phone.created_at)
         )
-    chosen = candidatos[0] if candidatos else None
-    for phone in phones:
-        want = chosen is not None and phone.id == chosen.id
-        if phone.is_platform_listen != want:
-            phone.is_platform_listen = want
-    if chosen is not None:
-        session.flush()
-    return chosen
+    )
 
 
-def platform_listen_phone(session: Session) -> Phone | None:
-    return sync_platform_listen_flags(session)
-
-
-def ensure_platform_listen_webhook(session: Session) -> str:
-    """Aplica webhook na Nina 1 (rótulo fixo da plataforma)."""
+def ensure_listen_webhooks(session: Session) -> str:
+    """Aplica o webhook em todo telefone que escuta e tem instância."""
     url = webhook_url()
     if not url:
         return "faltam PUBLIC_API_BASE_URL ou EVOLUTION_WEBHOOK_SECRET"
-    phone = platform_listen_phone(session)
-    if phone is None:
-        return f"nenhum telefone com rótulo '{PLATFORM_LISTEN_LABEL}'"
-    if not phone.evolution_instance:
-        return "telefone de plataforma sem instância Evolution"
-    try:
-        EvolutionClient().set_webhook(phone.evolution_instance, url)
-    except EvolutionUnavailable as exc:
-        logger.warning(f"Webhook Evolution falhou ({phone.evolution_instance}): {exc}")
-        return f"falha Evolution: {exc}"
-    return f"webhook ok em {phone.evolution_instance}"
+    phones = [phone for phone in listen_phones(session) if phone.evolution_instance]
+    if not phones:
+        return "nenhum telefone de escuta com instância Evolution"
+    ok: list[str] = []
+    falhas: list[str] = []
+    client = EvolutionClient()
+    for phone in phones:
+        try:
+            client.set_webhook(phone.evolution_instance, url)
+            ok.append(phone.evolution_instance)
+        except EvolutionUnavailable as exc:
+            logger.warning(f"Webhook Evolution falhou ({phone.evolution_instance}): {exc}")
+            falhas.append(phone.evolution_instance)
+    status = f"webhook ok em {len(ok)} telefone(s)"
+    if falhas:
+        status += f"; falhou em {', '.join(falhas)}"
+    return status

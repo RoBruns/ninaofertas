@@ -80,7 +80,7 @@ export function OfertasCatalogo() {
       {!offers.isLoading && !(offers.data?.items.length) && (
         <p className="muted">
           Nenhuma oferta ainda. Em Fontes, ligue Promobit/RSS e clique em Sincronizar — ou espere o
-          espelho da Nina 1.
+          espelho dos telefones de escuta.
         </p>
       )}
     </div>

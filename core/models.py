@@ -218,8 +218,13 @@ class Phone(Base):
     instance_token_fingerprint: Mapped[str | None] = mapped_column(Text)
     instance_token_updated_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
     evolution_instance: Mapped[str | None] = mapped_column(Text)
+    # Espelho do papel para o código anterior ao 0022; quem decide é `role`.
     is_platform_listen: Mapped[bool] = mapped_column(
         Boolean, server_default=text("false"), default=False
+    )
+    role: Mapped[str] = mapped_column(Text, server_default=text("'send'"), default="send")
+    mirror_sources: Mapped[list[str]] = mapped_column(
+        JSON_TYPE, server_default=text("'[]'::jsonb"), default=list
     )
     status: Mapped[str] = mapped_column(Text, server_default=text("'unknown'"))
     last_seen_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
@@ -750,7 +755,7 @@ class PlatformSetting(Base):
 
 
 class MirrorCapture(Base):
-    """Captura neutra na Nina 1 (plataforma), antes do fan-out por bot."""
+    """Captura neutra no telefone de escuta, antes do fan-out por bot."""
 
     __tablename__ = "mirror_captures"
     __table_args__ = (
