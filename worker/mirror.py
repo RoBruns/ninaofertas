@@ -322,13 +322,15 @@ def processar_pendentes() -> int:
                 # Gio: cupom/resgate vem antes do "Compre aqui" — prioriza a compra.
                 links_ok = ordenar_links_espelho(item.body_text, links_ok)
                 titulo = filters.titulo_mensagem_espelho(item.body_text)
+                # Texto completo das linhas úteis (sem cortar em 200 — o corte
+                # descartava o nome do produto em mensagens longas).
                 nome_nicho = " ".join(filters.linhas_uteis_espelho(item.body_text)) or titulo
                 passou_nicho = False
                 motivo_nicho = "fora do nicho do grupo"
                 link_nicho = links_ok[0]
                 for link in links_ok:
                     oferta_nicho = OfertaCapturada(
-                        nome=nome_nicho[:200],
+                        nome=nome_nicho[:2000],
                         preco=0.0,
                         loja=link.loja,
                         url=link.url,

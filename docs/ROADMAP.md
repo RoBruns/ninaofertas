@@ -1,5 +1,11 @@
 # Roadmap de implementação
 
+## Filtros do espelho (termos) — 2026-12-16
+
+Labels na ficha do bot: nicho do espelho vs termos de busca (scraper).
+Dedupe sem acento no save; termos &lt; 3 letras ignorados; 3 letras com borda
+direita. Texto do nicho sem corte em 200 chars. Skip loga “nenhum termo casou”.
+
 ## Espelho: canal por bot — 2026-12-14
 
 Lista vazia na ficha do bot continua nos até 3 grupos da Plataforma → Espelho.
