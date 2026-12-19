@@ -172,15 +172,16 @@ phones (
   instance_token_ciphertext BYTEA,           -- segredo cifrado com CREDENTIALS_KEY
   instance_token_fingerprint TEXT,           -- 16 primeiros bytes do SHA-256 em hex
   instance_token_updated_at TIMESTAMPTZ,
-  is_platform_listen BOOLEAN NOT NULL DEFAULT false,  -- chumbado no rótulo "Nina 1" (0015)
+  role               TEXT NOT NULL DEFAULT 'send',  -- listen | send | both (0022, ADR-049)
+  mirror_sources     JSONB NOT NULL DEFAULT '[]',   -- nomes de grupo que este telefone espelha
+  is_platform_listen BOOLEAN NOT NULL DEFAULT false,  -- legado: espelha role in (listen, both)
   status             TEXT NOT NULL DEFAULT 'unknown',  -- connected | connecting | disconnected | banned | unknown
   last_seen_at       TIMESTAMPTZ,
   created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (owner_id, number)
 )
--- UNIQUE parcial: no máximo um phone com is_platform_listen (migration 0014)
 
-mirror_captures (  -- captura neutra na Nina 1; migrations 0014+0017
+mirror_captures (  -- captura neutra no telefone de escuta; migrations 0014+0017
   id, listen_phone_id, source_whatsapp_id, source_group_name,
   message_key, body_text, has_media, media_path, status, created_at,
   UNIQUE (listen_phone_id, message_key)

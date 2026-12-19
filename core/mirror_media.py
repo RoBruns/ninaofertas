@@ -448,7 +448,7 @@ def partir_message_key(message_key: str) -> tuple[str, str] | None:
 
 
 def midia_whatsapp_em_memoria(instance: str, message_key: str) -> str | None:
-    """getBase64 na Nina 1 → base64 cru."""
+    """getBase64 no telefone de escuta → base64 cru."""
     partes = partir_message_key(message_key)
     if not partes or not instance:
         return None

@@ -62,49 +62,6 @@ it('só suspende depois de confirmar na UI e permite reativar', async () => {
   expect(writes).toEqual([{ status: 'suspended' }, { status: 'active' }])
 })
 
-it('na aba Espelho salva até 3 grupos de origem', async () => {
-  const puts: unknown[] = []
-  vi.stubGlobal('fetch', vi.fn(async (request: Request) => {
-    const path = new URL(request.url).pathname
-    if (path.endsWith('/metrics')) return json(metrics)
-    if (path.endsWith('/plans')) return json([plan])
-    if (path.endsWith('/mirror/source-groups') && request.method === 'GET') {
-      return json({
-        selected: ['MELHORES OFERTAS'],
-        candidates: ['MELHORES OFERTAS', 'Ofertas da Gio #147', 'PROMO CASINHA #6', 'Economizei 430'],
-        max_selected: 3,
-        source: 'database',
-        pending_skipped: 0,
-      })
-    }
-    if (path.endsWith('/mirror/source-groups') && request.method === 'PUT') {
-      const body = await request.json()
-      puts.push(body)
-      return json({
-        selected: (body as { names: string[] }).names,
-        candidates: ['MELHORES OFERTAS', 'Ofertas da Gio #147', 'PROMO CASINHA #6', 'Economizei 430'],
-        max_selected: 3,
-        source: 'database',
-        pending_skipped: 2,
-      })
-    }
-    return json([tenant])
-  }))
-  renderPage(<Platform />, true)
-  const user = userEvent.setup()
-  await user.click(await screen.findByRole('tab', { name: 'Espelho' }))
-  expect(await screen.findByText('Grupos de origem (escuta)')).toBeInTheDocument()
-  await user.click(screen.getByLabelText('Ofertas da Gio #147'))
-  await user.click(screen.getByLabelText('PROMO CASINHA #6'))
-  expect(screen.getByLabelText('Economizei 430')).toBeDisabled()
-  await user.click(screen.getByRole('button', { name: 'Salvar origens' }))
-  await waitFor(() => expect(puts).toHaveLength(1))
-  expect(puts[0]).toEqual({
-    names: ['MELHORES OFERTAS', 'Ofertas da Gio #147', 'PROMO CASINHA #6'],
-    reset_to_default: false,
-  })
-})
-
 it('renderiza os seis indicadores, churn nulo e uso; interna não tem ação de assinatura', async () => {
   vi.stubGlobal('fetch', vi.fn(async (request: Request) => {
     const path = new URL(request.url).pathname
@@ -185,14 +142,14 @@ it('cria e edita plano enviando strings decimais e omite limites vazios', async 
 })
 
 it('cliente cadastra telefone sem campo de instância e conecta pela rota nova', async () => {
-  let phone: { id: string; label: string; number: string; status: string; evolution_instance: null } | null = null
+  let phone: { id: string; label: string; number: string; status: string; evolution_instance: null; role: string; mirror_sources: string[] } | null = null
   const requests: string[] = []
   let saved: unknown
   vi.stubGlobal('fetch', vi.fn(async (request: Request) => {
     const path = new URL(request.url).pathname; requests.push(`${request.method} ${path}`)
     if (path.endsWith('/instance')) return json({ qrcode_base64: 'UVJfVEVTVEU=', expires_at: '2026-10-14T12:00:00Z' })
     if (path === '/api/phones' && request.method === 'POST') {
-      saved = await request.json(); phone = { id: 'phone-b', label: 'Cliente', number: '5511999990000', status: 'unknown', evolution_instance: null }; return json(phone, 201)
+      saved = await request.json(); phone = { id: 'phone-b', label: 'Cliente', number: '5511999990000', status: 'unknown', evolution_instance: null, role: 'send', mirror_sources: [] }; return json(phone, 201)
     }
     return json({ items: path === '/api/phones' && phone ? [phone] : [], total: 0 })
   }))
@@ -200,11 +157,33 @@ it('cliente cadastra telefone sem campo de instância e conecta pela rota nova',
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: 'Novo telefone' }))
   expect(screen.queryByLabelText('Instância Evolution')).not.toBeInTheDocument()
-  await user.type(screen.getByLabelText('Rótulo'), 'Cliente')
+  await user.type(screen.getByLabelText('Nome'), 'Cliente')
   await user.type(screen.getByLabelText('Número (opcional)'), '5511999990000')
   await user.click(screen.getByRole('button', { name: 'Salvar' }))
   await user.click(await screen.findByRole('button', { name: 'Conectar WhatsApp' }))
   expect(await screen.findByAltText('QR code de Cliente')).toBeInTheDocument()
-  expect(saved).toEqual({ label: 'Cliente', number: '5511999990000' })
+  expect(saved).toEqual({ label: 'Cliente', number: '5511999990000', role: 'send', mirror_sources: [] })
   expect(requests).toContain('POST /api/phones/phone-b/instance')
+})
+
+it('telefone que só espelha grava os grupos de origem escolhidos', async () => {
+  let saved: unknown
+  vi.stubGlobal('fetch', vi.fn(async (request: Request) => {
+    const path = new URL(request.url).pathname
+    if (path === '/api/phones' && request.method === 'POST') {
+      saved = await request.json()
+      return json({ id: 'phone-e', label: 'Escuta', number: null, status: 'unknown', evolution_instance: null, role: 'listen', mirror_sources: ['Achados Tech'] }, 201)
+    }
+    return json({ items: [], total: 0 })
+  }))
+  renderPage(<PhonesGroups />)
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'Novo telefone' }))
+  expect(screen.queryByLabelText('Nome do grupo de origem')).not.toBeInTheDocument()
+  await user.type(screen.getByLabelText('Nome'), 'Escuta')
+  await user.click(screen.getByRole('radio', { name: /Só espelha/ }))
+  await user.type(screen.getByLabelText('Nome do grupo de origem'), '  Achados   Tech {Enter}')
+  expect(screen.getByRole('checkbox', { name: 'Achados Tech' })).toBeChecked()
+  await user.click(screen.getByRole('button', { name: 'Salvar' }))
+  await waitFor(() => expect(saved).toEqual({ label: 'Escuta', number: null, role: 'listen', mirror_sources: ['Achados Tech'] }))
 })

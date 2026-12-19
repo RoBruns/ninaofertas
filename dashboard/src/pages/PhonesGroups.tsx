@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Pencil, Plus, QrCode, RefreshCw, Trash2 } from 'lucide-react'
 import type { components } from '../api/schema'
 import { api, apiFailure, ApiError } from '../api/client'
-import { errorMessage, type Group, type Phone } from '../api/management'
+import { errorMessage, phoneRoleLabel, phoneRoles, type Group, type Phone, type PhoneRole } from '../api/management'
 import { useAuth } from '../auth/useAuth'
 import { Field, Modal, StatusBadge } from '../components/Management'
 import { Menu } from '../components/Menu'
@@ -61,19 +61,63 @@ function ConnectionPanel({ phone, initialQr, onClose, onConnected }: {
   </div></Modal>
 }
 
-function PhoneForm({ phone, onClose }: { phone?: Phone; onClose: () => void }) {
+const nomeChave = (name: string) => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR')
+
+function SourcePicker({ options, value, onChange }: Readonly<{ options: string[]; value: string[]; onChange: (next: string[]) => void }>) {
+  const [draft, setDraft] = useState('')
+  const selected = new Set(value.map(nomeChave))
+  const all = [...options]
+  for (const name of value) if (!all.some((option) => nomeChave(option) === nomeChave(name))) all.push(name)
+  const toggle = (name: string) => onChange(selected.has(nomeChave(name)) ? value.filter((item) => nomeChave(item) !== nomeChave(name)) : [...value, name])
+  const add = () => {
+    const name = draft.trim().replace(/\s+/g, ' ')
+    if (name && !selected.has(nomeChave(name))) onChange([...value, name])
+    setDraft('')
+  }
+  return <fieldset className="source-list">
+    <legend>Grupos que este número espelha</legend>
+    {all.length === 0 && <small className="muted">Conecte o número e use “Sincronizar grupos” para escolher da lista, ou digite o nome do grupo abaixo.</small>}
+    {all.map((name) => <label className="check" key={name}><input type="checkbox" checked={selected.has(nomeChave(name))} onChange={() => toggle(name)} />{name}</label>)}
+    <div className="inline-add">
+      <input aria-label="Nome do grupo de origem" placeholder="Nome do grupo" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); add() } }} />
+      <button type="button" className="button ghost" onClick={add} disabled={!draft.trim()}>Adicionar</button>
+    </div>
+  </fieldset>
+}
+
+function PhoneForm({ phone, groups, onClose }: Readonly<{ phone?: Phone; groups: Group[]; onClose: () => void }>) {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const { showToast } = useToast()
   const [label, setLabel] = useState(phone?.label ?? '')
   const [number, setNumber] = useState(phone?.number ?? '')
   const [instance, setInstance] = useState(phone?.evolution_instance ?? '')
+  const [role, setRole] = useState<PhoneRole>(phone?.role ?? 'send')
+  const [sources, setSources] = useState<string[]>(phone?.mirror_sources ?? [])
   const [fields, setFields] = useState<Readonly<Record<string, string>>>({})
+  const listens = role !== 'send'
+  const options = groups.filter((group) => phone && group.phone_id === phone.id && group.name).map((group) => group.name as string)
   const save = useMutation({ mutationFn: async () => {
-    const result = phone ? await api.PATCH('/api/phones/{phone_id}', { params: { path: { phone_id: phone.id } }, body: { label, number: number || null, ...(user?.is_platform_admin ? { evolution_instance: instance || null } : {}) } }) : await api.POST('/api/phones', { body: { label, number: number || null, ...(user?.is_platform_admin ? { evolution_instance: instance || null } : {}) } })
+    const body = { label, number: number || null, role, mirror_sources: listens ? sources : [], ...(user?.is_platform_admin ? { evolution_instance: instance || null } : {}) }
+    const result = phone ? await api.PATCH('/api/phones/{phone_id}', { params: { path: { phone_id: phone.id } }, body }) : await api.POST('/api/phones', { body })
     if (!result.data) throw apiFailure(result.error, result.response)
-  }, onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['phones'] }); showToast(phone ? 'Telefone atualizado.' : 'Telefone cadastrado.', 'success'); onClose() }, onError: (error) => { setFields(error instanceof ApiError ? error.fields : {}); showToast(errorMessage(error), 'error') } })
-  return <Modal title={phone ? 'Editar telefone' : 'Novo telefone'} onClose={onClose}><form className="form-grid" onSubmit={(event) => { event.preventDefault(); save.mutate() }}><Field label="Rótulo" error={fields.label}><input required value={label} onChange={(event) => setLabel(event.target.value)} /></Field><Field label="Número (opcional)" error={fields.number}><input value={number} onChange={(event) => setNumber(event.target.value)} /></Field>{user?.is_platform_admin && <Field label="Instância Evolution" error={fields.evolution_instance}><input value={instance} onChange={(event) => setInstance(event.target.value)} /></Field>}<div className="form-actions"><button type="button" className="button ghost" onClick={onClose}>Cancelar</button><button className="button primary">Salvar</button></div></form></Modal>
+  }, onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: ['phones'] }), queryClient.invalidateQueries({ queryKey: ['mirror-sources'] })]); showToast(phone ? 'Telefone atualizado.' : 'Telefone cadastrado.', 'success'); onClose() }, onError: (error) => { setFields(error instanceof ApiError ? error.fields : {}); showToast(errorMessage(error), 'error') } })
+  return <Modal title={phone ? 'Editar telefone' : 'Novo telefone'} onClose={onClose}><form className="form-grid" onSubmit={(event) => { event.preventDefault(); save.mutate() }}>
+    <Field label="Nome" error={fields.label}><input required value={label} onChange={(event) => setLabel(event.target.value)} /></Field>
+    <Field label="Número (opcional)" error={fields.number}><input value={number} onChange={(event) => setNumber(event.target.value)} /></Field>
+    <fieldset className="role-picker">
+      <legend>O que este número faz</legend>
+      {phoneRoles.map((option) => <label className={`role-option ${role === option.value ? 'selected' : ''}`} key={option.value}>
+        <input type="radio" name="phone-role" value={option.value} checked={role === option.value} onChange={() => setRole(option.value)} />
+        <strong>{option.label}</strong>
+        <small>{option.description}</small>
+      </label>)}
+      {fields.role && <small className="field-error">{fields.role}</small>}
+    </fieldset>
+    {listens && <SourcePicker options={options} value={sources} onChange={setSources} />}
+    {user?.is_platform_admin && <Field label="Instância Evolution" error={fields.evolution_instance}><input value={instance} onChange={(event) => setInstance(event.target.value)} /></Field>}
+    <div className="form-actions"><button type="button" className="button ghost" onClick={onClose}>Cancelar</button><button className="button primary" disabled={save.isPending}>Salvar</button></div>
+  </form></Modal>
 }
 
 function GroupForm({ phones, group, onClose }: { phones: Phone[]; group?: Group; onClose: () => void }) {
@@ -135,5 +179,5 @@ export function PhonesGroups() {
   } })
   const connected = useCallback(() => { setQr(null); void queryClient.invalidateQueries({ queryKey: ['phones'] }); showToast('WhatsApp conectado.', 'success') }, [queryClient, showToast])
   if (phones.isLoading || groups.isLoading) return <Spinner label="Carregando telefones e grupos" />
-  return <div><div className="page-heading"><div><h1>Telefones e grupos</h1><p>Conexões, grupos descobertos e entrega de mensagens.</p></div>{canEdit && <div className="page-actions"><button className="button ghost" onClick={() => setEditingGroup('new')}>Cadastrar grupo</button><button className="button primary" onClick={() => setEditingPhone('new')}><Plus />Novo telefone</button></div>}</div><section className="panel"><h2>Telefones</h2>{!phones.data?.length ? <EmptyState title="Nenhum telefone" description="Cadastre uma conexão do WhatsApp." /> : <div className="card-list">{phones.data.map((phone) => { const usedBy = (bots.data ?? []).filter((bot) => bot.phone_id === phone.id); return <article className="management-card" key={phone.id}><div className="card-title"><div><h3>{phone.label}</h3><small>{phone.number}</small></div><div className="card-title-actions"><StatusBadge value={phone.status} /><span className={`status-badge ${phone.has_instance_token ? 'status-valid' : 'status-unknown'}`}>Token da instância: {phone.has_instance_token ? 'OK' : 'ausente'}</span>{phone.is_platform_listen && <span className="status-badge status-valid">Escuta plataforma</span>}{canEdit && <Menu label={`Mais ações de ${phone.label}`} items={[{ label: 'Editar', icon: <Pencil />, onClick: () => setEditingPhone(phone) }, { label: 'Excluir', icon: <Trash2 />, danger: true, confirm: `Excluir o telefone ${phone.label}?`, actionLabel: 'Excluir', onClick: () => phoneAction.mutate({ phone, operation: 'delete' }) }]} />}</div></div><p><strong>Bots que usam este telefone:</strong> {usedBy.length ? usedBy.map((bot) => bot.name).join(', ') : 'nenhum'}</p><div className="card-actions">{canEdit && phone.evolution_instance && !phone.has_instance_token && <button className="button ghost" disabled={phoneAction.isPending} onClick={() => phoneAction.mutate({ phone, operation: 'token' })}>Sincronizar token</button>}{canEdit && <button className="button ghost" disabled={phoneAction.isPending} onClick={() => phoneAction.mutate({ phone, operation: 'connect' })}><QrCode />Conectar WhatsApp</button>}<button className="button ghost" onClick={() => phoneAction.mutate({ phone, operation: 'qr' })}><QrCode />Ver QR code</button>{user?.role !== 'viewer' && <button className="button ghost" onClick={() => phoneAction.mutate({ phone, operation: 'sync' })}><RefreshCw />Sincronizar grupos</button>}</div></article> })}</div>}</section><section className="panel"><h2>Grupos</h2>{canEdit && !!phones.data?.length && <GroupInviteForm phones={phones.data} />}{!groups.data?.length ? <EmptyState title="Nenhum grupo" description="Sincronize um telefone ou cadastre um grupo manualmente." /> : <div className="responsive-table"><table><thead><tr><th>Grupo</th><th>Telefone</th><th>Status</th><th>Participantes</th><th>Usado por</th><th>Aviso</th><th>Ações</th></tr></thead><tbody>{groups.data.map((group) => { const usedBy = (bots.data ?? []).filter((bot) => bot.group_ids.includes(group.id)); return <tr className={group.warning ? 'warning-row' : ''} key={group.id}><td data-label="Grupo"><strong>{group.name ?? 'Sem nome'}</strong><small>{group.whatsapp_id}</small></td><td data-label="Telefone">{phones.data?.find((phone) => phone.id === group.phone_id)?.label ?? '—'}</td><td data-label="Status"><StatusBadge value={group.status} /></td><td data-label="Participantes">{group.participants ?? '—'}</td><td data-label="Usado por">{usedBy.length ? usedBy.map((bot) => bot.name).join(', ') : 'Nenhum bot'}</td><td data-label="Aviso">{group.warning ? <div className="group-warning" role="alert">⚠ {group.warning}</div> : '—'}</td><td data-label="Ações">{canEdit && <button className="button ghost" onClick={() => setEditingGroup(group)}>Editar</button>}</td></tr> })}</tbody></table></div>}</section>{editingPhone && <PhoneForm phone={editingPhone === 'new' ? undefined : editingPhone} onClose={() => setEditingPhone(null)} />}{editingGroup && <GroupForm phones={phones.data ?? []} group={editingGroup === 'new' ? undefined : editingGroup} onClose={() => setEditingGroup(null)} />}{qr && <ConnectionPanel phone={qr.phone} initialQr={qr.data} onClose={() => setQr(null)} onConnected={connected} />}</div>
+  return <div><div className="page-heading"><div><h1>Telefones e grupos</h1><p>Cada número tem um papel: espelhar grupos de origem, enviar ofertas ou os dois.</p></div>{canEdit && <div className="page-actions"><button className="button ghost" onClick={() => setEditingGroup('new')}>Cadastrar grupo</button><button className="button primary" onClick={() => setEditingPhone('new')}><Plus />Novo telefone</button></div>}</div><section className="panel"><h2>Telefones</h2>{!phones.data?.length ? <EmptyState title="Nenhum telefone" description="Cadastre uma conexão do WhatsApp." /> : <div className="card-list">{phones.data.map((phone) => { const usedBy = (bots.data ?? []).filter((bot) => bot.phone_id === phone.id); const fontes = phone.mirror_sources; return <article className="management-card" key={phone.id}><div className="card-title"><div><h3>{phone.label}</h3><small>{phone.number}</small></div><div className="card-title-actions"><StatusBadge value={phone.status} /><span className={`status-badge role-${phone.role}`}>{phoneRoleLabel(phone.role)}</span>{!phone.has_instance_token && phone.evolution_instance && <span className="status-badge status-unknown">Sem token</span>}{canEdit && <Menu label={`Mais ações de ${phone.label}`} items={[{ label: 'Editar', icon: <Pencil />, onClick: () => setEditingPhone(phone) }, { label: 'Excluir', icon: <Trash2 />, danger: true, confirm: `Excluir o telefone ${phone.label}?`, actionLabel: 'Excluir', onClick: () => phoneAction.mutate({ phone, operation: 'delete' }) }]} />}</div></div>{phone.role !== 'send' && <p><strong>Espelha:</strong> {fontes.length ? `${fontes.slice(0, 3).join(', ')}${fontes.length > 3 ? ` e mais ${fontes.length - 3}` : ''}` : 'nenhum grupo escolhido'}</p>}{phone.role !== 'listen' && <p><strong>Envia para:</strong> {usedBy.length ? usedBy.map((bot) => bot.name).join(', ') : 'nenhum bot'}</p>}{phone.role === 'both' && <p className="group-warning">⚠ Este número lê e envia. Se for banido, você perde as duas coisas.</p>}<div className="card-actions">{canEdit && phone.evolution_instance && !phone.has_instance_token && <button className="button ghost" disabled={phoneAction.isPending} onClick={() => phoneAction.mutate({ phone, operation: 'token' })}>Sincronizar token</button>}{canEdit && phone.status !== 'connected' && <button className="button ghost" disabled={phoneAction.isPending} onClick={() => phoneAction.mutate({ phone, operation: 'connect' })}><QrCode />Conectar WhatsApp</button>}{!canEdit && phone.status !== 'connected' && <button className="button ghost" onClick={() => phoneAction.mutate({ phone, operation: 'qr' })}><QrCode />Ver QR code</button>}{user?.role !== 'viewer' && <button className="button ghost" onClick={() => phoneAction.mutate({ phone, operation: 'sync' })}><RefreshCw />Sincronizar grupos</button>}</div></article> })}</div>}</section><section className="panel"><h2>Grupos</h2>{canEdit && !!phones.data?.length && <GroupInviteForm phones={phones.data} />}{!groups.data?.length ? <EmptyState title="Nenhum grupo" description="Sincronize um telefone ou cadastre um grupo manualmente." /> : <div className="responsive-table"><table><thead><tr><th>Grupo</th><th>Telefone</th><th>Status</th><th>Participantes</th><th>Usado por</th><th>Aviso</th><th>Ações</th></tr></thead><tbody>{groups.data.map((group) => { const usedBy = (bots.data ?? []).filter((bot) => bot.group_ids.includes(group.id)); return <tr className={group.warning ? 'warning-row' : ''} key={group.id}><td data-label="Grupo"><strong>{group.name ?? 'Sem nome'}</strong><small>{group.whatsapp_id}</small></td><td data-label="Telefone">{phones.data?.find((phone) => phone.id === group.phone_id)?.label ?? '—'}</td><td data-label="Status"><StatusBadge value={group.status} /></td><td data-label="Participantes">{group.participants ?? '—'}</td><td data-label="Usado por">{usedBy.length ? usedBy.map((bot) => bot.name).join(', ') : 'Nenhum bot'}</td><td data-label="Aviso">{group.warning ? <div className="group-warning" role="alert">⚠ {group.warning}</div> : '—'}</td><td data-label="Ações">{canEdit && <button className="button ghost" onClick={() => setEditingGroup(group)}>Editar</button>}</td></tr> })}</tbody></table></div>}</section>{editingPhone && <PhoneForm phone={editingPhone === 'new' ? undefined : editingPhone} groups={groups.data ?? []} onClose={() => setEditingPhone(null)} />}{editingGroup && <GroupForm phones={phones.data ?? []} group={editingGroup === 'new' ? undefined : editingGroup} onClose={() => setEditingGroup(null)} />}{qr && <ConnectionPanel phone={qr.phone} initialQr={qr.data} onClose={() => setQr(null)} onConnected={connected} />}</div>
 }

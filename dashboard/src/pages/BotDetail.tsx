@@ -42,46 +42,38 @@ type TagField = Readonly<{
   minLen?: number
 }>
 
-const tagFields: ReadonlyArray<TagField> = [
-  {
-    key: 'lojas',
-    label: 'Lojas',
-    hint: 'Vazio = todas as contas do bot. Um nome na lista tira as outras.',
-    minLen: 1,
-  },
-  {
-    key: 'categorias_meli',
-    label: 'Categorias Mercado Livre',
-    hint: 'Só descoberta/scraper do ML (desligado por padrão). Não filtra o espelho WhatsApp.',
-    minLen: 1,
-  },
+const mirrorTagFields: ReadonlyArray<TagField> = [
   {
     key: 'palavras_chave',
-    label: 'Nicho do espelho (palavras-chave)',
-    hint:
-      'OR no texto da mensagem espelhada (sem links). Casa sem acento; a partir de 4 letras aceita prefixo (panela→panelas). Termos de 3 letras só batem na palavra inteira. Vazio usa o foco casa padrão.',
-  },
-  {
-    key: 'termos_busca',
-    label: 'Termos de busca (scraper)',
-    hint:
-      'Só pesquisa automática Shopee/ML quando ENABLE_SCRAPER_DISCOVERY=1. Com o espelho (padrão atual) este campo não entra no filtro.',
+    label: 'Nicho (palavras-chave)',
+    hint: 'Basta um termo aparecer na mensagem. Ignora acento; a partir de 4 letras aceita plural (panela → panelas). Vazio usa o foco casa padrão.',
   },
   {
     key: 'bloquear_produtos',
     label: 'Bloquear produtos',
-    hint: 'Fora do foco. Vazio usa a lista automotiva padrão. Também vale no espelho.',
+    hint: 'Fora do foco. Vazio usa a lista automotiva padrão.',
   },
   {
     key: 'bloquear_termos',
     label: 'Bloquear termos',
-    hint: 'Bloqueio infantil e afins. Vazio usa a lista infantil padrão. Também vale no espelho.',
+    hint: 'Vazio usa a lista infantil padrão.',
   },
   {
     key: 'excecoes_bloqueio',
     label: 'Exceções de bloqueio',
-    hint: 'Permite passar mesmo com termo bloqueado (ex.: colecionáveis).',
+    hint: 'Passa mesmo com termo bloqueado (ex.: colecionáveis).',
   },
+  {
+    key: 'lojas',
+    label: 'Lojas',
+    hint: 'Vazio = todas as lojas com conta de afiliado no bot.',
+    minLen: 1,
+  },
+]
+
+const scraperTagFields: ReadonlyArray<TagField> = [
+  { key: 'termos_busca', label: 'Termos de busca', hint: 'Pesquisa automática na Shopee e no Mercado Livre.' },
+  { key: 'categorias_meli', label: 'Categorias Mercado Livre', hint: 'Categorias varridas pela busca automática.', minLen: 1 },
 ]
 
 function editableSettings(source: components['schemas']['BotSettings']): BotSettings {
@@ -274,68 +266,105 @@ export function BotDetail() {
     setPacingError('')
     save.mutate()
   }
-  return <div><div className="page-heading"><div><Link to="/bots"><ArrowLeft /> Bots</Link><h1>{bot.data.name}</h1><p><StatusBadge value={bot.data.status} /> {health.data && <span className={`health health-${health.data.status || 'unknown'}`}>{healthText(health.data.status, health.data.message)}</span>}</p></div><div className="page-actions">{canOperate && !bot.data.archived_at && <><button className="button ghost" onClick={() => act.mutate(bot.data.status === 'active' ? 'pause' : 'activate')}>{bot.data.status === 'active' ? <Pause /> : <Play />}{bot.data.status === 'active' ? 'Pausar' : 'Ativar'}</button><button className="button primary" onClick={() => act.mutate('run')}><Play />Rodar agora</button></>}{isAdmin && !bot.data.archived_at && <Menu label={`Mais ações de ${bot.data.name}`} items={[{ label: 'Duplicar', icon: <Copy />, onClick: () => act.mutate('duplicate') }, { label: 'Desativar', icon: <Power />, confirm: `Desativar ${bot.data.name}?`, actionLabel: 'Desativar', onClick: () => act.mutate('disable') }]} />}</div></div><TestBotConfig key={bot.data.id} bot={bot.data} isAdmin={isAdmin} /><form onSubmit={submit} className="bot-editor"><section className="panel"><h2>Identificação</h2><p>Nome, nicho, telefone e mensagem usados por este bot.</p><div className="form-grid columns"><Field label="Nome" error={fields.name}><input disabled={!isAdmin} value={name} onChange={(event) => setName(event.target.value)} /></Field><Field label="Slug" error={fields.slug}><input disabled={!isAdmin} value={slug} onChange={(event) => setSlug(event.target.value)} /></Field><Field label="Nicho" error={fields.niche_id}><select disabled={!isAdmin} value={nicheId} onChange={(event) => setNicheId(event.target.value)}><option value="">Sem nicho</option>{(niches.data ?? []).map((niche: Niche) => <option value={niche.id} key={niche.id}>{niche.name}</option>)}</select></Field><Field label="Telefone" error={fields.phone_id}><select disabled={!isAdmin} value={phoneId} onChange={(event) => setPhoneId(event.target.value)}><option value="">Sem telefone</option>{(phones.data ?? []).map((phone: Phone) => <option value={phone.id} key={phone.id}>{phone.label} · {phone.number}</option>)}</select></Field><Field label="Template da mensagem" className="wide" error={fields.message_template}><textarea disabled={!isAdmin} value={messageTemplate} onChange={(event) => setMessageTemplate(event.target.value)} /><small>Variáveis: {'{nome}'} {'{de_por}'} (De ~R$ antigo~ por *R$ novo*) {'{preco}'} {'{cupom}'} {'{loja}'} {'{url}'} {'{hora}'}. A linha cuja variável fica vazia (sem cupom, sem preço) some. *texto* = negrito e ~texto~ = riscado no WhatsApp. Com {'{preco_anterior}'} e {'{desconto}'} vale o modelo completo antigo. Vazio = modelo padrão.</small><div className="message-preview" aria-label="Prévia da mensagem"><WhatsAppText text={renderMessagePreview(messageTemplate)} /></div></Field></div></section><section className="panel"><h2>Filtros</h2><p>No espelho WhatsApp (padrão), o que manda é o nicho do espelho + bloqueios. Termos de busca e categorias ML só valem com scraper ligado. Preço/desconto/público IA valem no ciclo de descoberta, não no espelho.</p>
-      <Field label="Público do grupo" error={fields['settings.filters.publico_alvo']}>
-        <textarea disabled={!isAdmin} maxLength={500} value={filters.publico_alvo ?? ''} placeholder="Ex.: mulheres adultas que buscam achadinhos para casa, cozinha, decoração, beleza e moda feminina" onChange={(event) => updateFilter('publico_alvo', event.target.value)} />
-        <small>Classificador de IA no ciclo de scraper. O espelho WhatsApp não usa este campo. Vazio desliga.</small>
+  const tagInput = (field: TagField) => (
+    <TagsInput
+      key={field.key}
+      label={field.label}
+      hint={field.hint}
+      minLen={field.minLen ?? 3}
+      value={Array.isArray(filters[field.key]) ? (filters[field.key] as string[]) : []}
+      onChange={(value) => updateFilter(field.key, dedupeTermos(value, field.minLen ?? 3) as Filters[typeof field.key])}
+    />
+  )
+  const sendPhones = (phones.data ?? []).filter((phone: Phone) => phone.role !== 'listen' || phone.id === phoneId)
+  const setContent = (patch: Partial<NonNullable<BotSettings['content']>>) => setSettings((current) => ({ ...current, content: { ...content, ...patch } }))
+  const setSchedule = (patch: Partial<NonNullable<BotSettings['schedule']>>) => setSettings((current) => ({ ...current, schedule: { ...schedule, ...patch } }))
+  const form = <form onSubmit={submit} className="bot-editor">
+    <section className="panel">
+      <h2>Envio</h2>
+      <p>Quem envia, como a mensagem sai e para quais grupos.</p>
+      <div className="form-grid columns">
+        <Field label="Nome" error={fields.name}><input disabled={!isAdmin} value={name} onChange={(event) => setName(event.target.value)} /></Field>
+        <Field label="Número que envia" error={fields.phone_id}>
+          <select disabled={!isAdmin} value={phoneId} onChange={(event) => setPhoneId(event.target.value)}>
+            <option value="">Escolha um número</option>
+            {sendPhones.map((phone: Phone) => <option value={phone.id} key={phone.id}>{phone.label}{phone.number ? ` · ${phone.number}` : ''}{phone.role === 'listen' ? ' (só espelha)' : ''}</option>)}
+          </select>
+          <small>Só aparecem números marcados para enviar em <Link to="/telefones">Telefones</Link>.</small>
+        </Field>
+        <Field label="Mensagem" className="wide" error={fields.message_template}>
+          <textarea disabled={!isAdmin} value={messageTemplate} onChange={(event) => setMessageTemplate(event.target.value)} />
+          <small>Variáveis: {'{nome}'} {'{de_por}'} {'{preco}'} {'{cupom}'} {'{loja}'} {'{url}'} {'{hora}'}. Linha com variável vazia some. *negrito* e ~riscado~. Vazio = modelo padrão.</small>
+          <div className="message-preview" aria-label="Prévia da mensagem"><WhatsAppText text={renderMessagePreview(messageTemplate)} /></div>
+        </Field>
+      </div>
+      <div className="selection-columns">
+        <fieldset><legend>Grupos de destino</legend>{(groups.data ?? []).filter((group: Group) => !phoneId || group.phone_id === phoneId || groupIds.includes(group.id)).map((group: Group) => <label className="check" key={group.id}><input disabled={!isAdmin} type="checkbox" checked={groupIds.includes(group.id)} onChange={(event) => setGroupIds(event.target.checked ? [...groupIds, group.id] : groupIds.filter((value) => value !== group.id))} />{group.name ?? group.whatsapp_id}{group.warning && <small className="field-error">{group.warning}</small>}</label>)}</fieldset>
+        <fieldset><legend>Contas de afiliado</legend>{(accounts.data ?? []).map((account: Account) => <label className="check" key={account.id}><input disabled={!isAdmin} type="checkbox" checked={accountIds.includes(account.id)} onChange={(event) => setAccountIds(event.target.checked ? [...accountIds, account.id] : accountIds.filter((value) => value !== account.id))} />{account.label} · {account.platform.name}</label>)}</fieldset>
+      </div>
+    </section>
+    <EspelhoDoBot isAdmin={isAdmin} names={settings.mirror?.source_group_names ?? []} onChange={(source_group_names) => setSettings((current) => ({ ...current, mirror: { ...(current.mirror ?? defaultSettings.mirror!), enabled: true, source_group_names } }))} />
+    <section className="panel">
+      <h2>O que passa</h2>
+      <p>Só sai oferta com algum termo do nicho e sem termo bloqueado.</p>
+      {mirrorTagFields.map(tagInput)}
+    </section>
+    <section className={`panel pacing-panel ${pacingError ? 'has-error' : ''}`}>
+      <h2>Ritmo e horário</h2>
+      <p className="muted">Limites contra banimento. A API recusa valores arriscados.</p>
+      {pacingError && <div className="pacing-error" role="alert"><strong>Risco para o número</strong><span>{pacingError}</span></div>}
+      <div className="form-grid columns">
+        {pacingFields.map(([key, label]) => <Field key={key} label={label} error={fields[`settings.pacing.${key}`] ?? fields[`pacing.${key}`] ?? fields[key]}><input disabled={!isAdmin} type="number" value={pacing[key]} onChange={(event) => setSettings((current) => ({ ...current, pacing: { ...pacing, [key]: Number(event.target.value) } }))} /></Field>)}
+        <Field label="Silêncio começa"><input disabled={!isAdmin} type="time" value={schedule.quiet_hours?.start ?? ''} onChange={(event) => setSchedule({ quiet_hours: { start: event.target.value, end: schedule.quiet_hours?.end ?? '08:00' } })} /></Field>
+        <Field label="Silêncio termina"><input disabled={!isAdmin} type="time" value={schedule.quiet_hours?.end ?? ''} onChange={(event) => setSchedule({ quiet_hours: { start: schedule.quiet_hours?.start ?? '00:00', end: event.target.value } })} /><small>Horário de Brasília. Início = fim desliga o silêncio.</small></Field>
+      </div>
+    </section>
+    <section className="panel">
+      <h2>Extras</h2>
+      <div className="form-grid columns">
+        <label className="check"><input disabled={!isAdmin} type="checkbox" checked={content.aceitar_cupons} onChange={(event) => setContent({ aceitar_cupons: event.target.checked })} />Enviar cupons</label>
+        <Field label="Intervalo entre cupons (min)"><input disabled={!isAdmin || !content.aceitar_cupons} type="number" min="15" value={content.intervalo_cupom_minutos ?? 90} onChange={(event) => setContent({ intervalo_cupom_minutos: Number(event.target.value) })} /></Field>
+        <label className="check"><input disabled={!isAdmin} type="checkbox" checked={content.recado_instagram ?? false} onChange={(event) => setContent({ recado_instagram: event.target.checked })} />Recado do Instagram a cada 4 h</label>
+      </div>
+    </section>
+    <details className="panel advanced-panel">
+      <summary>Avançado — descoberta automática (desligada no modo espelho)</summary>
+      <p className="muted">Nada aqui muda o espelho. Vale só com a busca automática de produtos ligada no servidor.</p>
+      <div className="form-grid columns">
+        <Field label="Slug" error={fields.slug}><input disabled={!isAdmin} value={slug} onChange={(event) => setSlug(event.target.value)} /></Field>
+        <Field label="Nicho do catálogo" error={fields.niche_id}><select disabled={!isAdmin} value={nicheId} onChange={(event) => setNicheId(event.target.value)}><option value="">Sem nicho</option>{(niches.data ?? []).map((niche: Niche) => <option value={niche.id} key={niche.id}>{niche.name}</option>)}</select></Field>
+        <Field label="Prioridade da loja"><select disabled={!isAdmin || !!filters.uma_loja_por_ciclo} value={filters.prioridade_loja ?? 'alternar'} onChange={(event) => updateFilter('prioridade_loja', event.target.value as Filters['prioridade_loja'])}><option value="alternar">Alternar</option><option value="mercado_livre">Mercado Livre</option><option value="shopee">Shopee</option><option value="magalu">Magalu</option><option value="amazon">Amazon</option></select></Field>
+        <Field label="Origem dos produtos"><select disabled={!isAdmin} value={filters.origem_produtos ?? 'novidades'} onChange={(event) => updateFilter('origem_produtos', event.target.value as Filters['origem_produtos'])}><option value="novidades">Novidades</option><option value="mais_vendidos">Mais vendidos</option><option value="ambos">Novidades e mais vendidos</option></select></Field>
+        {filters.origem_produtos && filters.origem_produtos !== 'novidades' && <Field label="Vendas mínimas (Shopee)"><input disabled={!isAdmin} type="number" min="0" value={filters.min_vendas ?? 100} onChange={(event) => updateFilter('min_vendas', Number(event.target.value))} /></Field>}
+        <Field label="Comissão mínima (R$)"><input disabled={!isAdmin} type="number" min="0" step="0.01" value={filters.comissao_minima_reais ?? 0} onChange={(event) => updateFilter('comissao_minima_reais', Number(event.target.value))} /></Field>
+        <Field label="Preço mínimo"><input disabled={!isAdmin} type="number" value={filters.preco_minimo} onChange={(event) => updateFilter('preco_minimo', Number(event.target.value))} /></Field>
+        <Field label="Preço máximo"><input disabled={!isAdmin} type="number" value={filters.preco_maximo} onChange={(event) => updateFilter('preco_maximo', Number(event.target.value))} /></Field>
+        <Field label="Desconto mínimo (%)"><input disabled={!isAdmin} type="number" value={filters.desconto_minimo} onChange={(event) => updateFilter('desconto_minimo', Number(event.target.value))} /></Field>
+        <Field label="Máximo de vendas"><input disabled={!isAdmin} type="number" value={filters.max_vendas} onChange={(event) => updateFilter('max_vendas', Number(event.target.value))} />{filters.origem_produtos && filters.origem_produtos !== 'novidades' && <small>Não se aplica aos mais vendidos.</small>}</Field>
+        <Field label="Idade máxima da oferta (h)"><input disabled={!isAdmin} type="number" value={filters.max_idade_oferta_horas} onChange={(event) => updateFilter('max_idade_oferta_horas', Number(event.target.value))} /></Field>
+        <Field label="Ciclos de baseline"><input disabled={!isAdmin} type="number" value={content.baseline_ciclos} onChange={(event) => setContent({ baseline_ciclos: Number(event.target.value) })} /></Field>
+        <Field label="Intervalo de verificação (s)"><input disabled={!isAdmin} type="number" value={schedule.check_interval} onChange={(event) => setSchedule({ check_interval: Number(event.target.value) })} /><small>Informativo; o worker usa CHECK_INTERVAL.</small></Field>
+      </div>
+      <Field label="Público do grupo (IA)" error={fields['settings.filters.publico_alvo']}>
+        <textarea disabled={!isAdmin} maxLength={500} value={filters.publico_alvo ?? ''} onChange={(event) => updateFilter('publico_alvo', event.target.value)} />
+        <small>Vazio desliga o classificador.</small>
       </Field>
-      {(filters.publico_alvo ?? '').trim() && <Field label="Classificador" error={fields['settings.filters.classificador_publico']}>
-        <select disabled={!isAdmin} value={filters.classificador_publico ?? 'jev'} onChange={(event) => updateFilter('classificador_publico', event.target.value as Filters['classificador_publico'])}>
-          <option value="jev">Jev (TypeSafe)</option>
-          <option value="haiku">Claude Haiku</option>
-        </select>
-      </Field>}
-      {(filters.publico_alvo ?? '').trim() && <Field label="Relevância mínima" error={fields['settings.filters.relevancia_minima']}>
-        <input disabled={!isAdmin} type="number" min="0" max="1" step="0.05" value={filters.relevancia_minima ?? 0.6} onChange={(event) => updateFilter('relevancia_minima', Number(event.target.value))} />
-      </Field>}
-      <div className="form-grid columns"><Field label="Prioridade da loja"><select disabled={!isAdmin || !!filters.uma_loja_por_ciclo} value={filters.prioridade_loja ?? 'alternar'} onChange={(event) => updateFilter('prioridade_loja', event.target.value as NonNullable<BotSettings['filters']>['prioridade_loja'])}><option value="alternar">Alternar</option><option value="mercado_livre">Mercado Livre</option><option value="shopee">Shopee</option><option value="magalu">Magalu</option><option value="amazon">Amazon</option></select><small>{filters.uma_loja_por_ciclo ? 'Uma loja por ciclo está ligado: a prioridade não vale e não há reserva — se a loja da vez não tiver oferta enviável, o ciclo sai vazio. A fila é Shopee, Mercado Livre, Magalu e Amazon, só as que tiverem conta.' : 'A loja escolhida vai na frente; se não houver link de afiliado, a reserva ocupa a vaga no mesmo ciclo. Alternar começa por Shopee ou Mercado Livre e mistura as lojas com conta, inclusive Magalu e Amazon.'}</small></Field><Field label="Origem dos produtos"><select disabled={!isAdmin} value={filters.origem_produtos ?? 'novidades'} onChange={(event) => updateFilter('origem_produtos', event.target.value as NonNullable<BotSettings['filters']>['origem_produtos'])}><option value="novidades">Novidades (atual)</option><option value="mais_vendidos">Mais vendidos</option><option value="ambos">Novidades e mais vendidos</option></select><small>Mais vendidos usa o ranking do Mercado Livre e as vendas da Shopee; só entra produto mais vendido que esteja com desconto.</small></Field>{filters.origem_produtos && filters.origem_produtos !== 'novidades' && <Field label="Vendas mínimas (Shopee)"><input disabled={!isAdmin} type="number" min="0" value={filters.min_vendas ?? 100} onChange={(event) => updateFilter('min_vendas', Number(event.target.value))} /></Field>}<Field label="Comissão mínima (R$)"><input disabled={!isAdmin} type="number" min="0" step="0.01" value={filters.comissao_minima_reais ?? 0} onChange={(event) => updateFilter('comissao_minima_reais', Number(event.target.value))} /><small>0 desliga. Estima preço vezes a taxa da Shopee. Mercado Livre sem taxa não é cortado.</small></Field><Field label="Preço mínimo"><input disabled={!isAdmin} type="number" value={filters.preco_minimo} onChange={(event) => updateFilter('preco_minimo', Number(event.target.value))} /></Field><Field label="Preço máximo"><input disabled={!isAdmin} type="number" value={filters.preco_maximo} onChange={(event) => updateFilter('preco_maximo', Number(event.target.value))} /></Field><Field label="Desconto mínimo (%)"><input disabled={!isAdmin} type="number" value={filters.desconto_minimo} onChange={(event) => updateFilter('desconto_minimo', Number(event.target.value))} /></Field><Field label="Máximo de vendas"><input disabled={!isAdmin} type="number" value={filters.max_vendas} onChange={(event) => updateFilter('max_vendas', Number(event.target.value))} />{filters.origem_produtos && filters.origem_produtos !== 'novidades' && <small>Não se aplica aos mais vendidos.</small>}</Field><Field label="Idade máxima da oferta (h)"><input disabled={!isAdmin} type="number" value={filters.max_idade_oferta_horas} onChange={(event) => updateFilter('max_idade_oferta_horas', Number(event.target.value))} /></Field></div><label className="check"><input disabled={!isAdmin} type="checkbox" checked={filters.uma_loja_por_ciclo} onChange={(event) => updateFilter('uma_loja_por_ciclo', event.target.checked)} />Uma loja por ciclo<small>Anula a prioridade com reserva. A fila é Shopee, Mercado Livre, Magalu e Amazon, só as que tiverem conta. Cada ciclo fica só com uma loja.</small></label><label className="check"><input disabled={!isAdmin} type="checkbox" checked={filters.ml_ignora_desconto_e_vendas} onChange={(event) => updateFilter('ml_ignora_desconto_e_vendas', event.target.checked)} />Mercado Livre ignora desconto mínimo e máximo de vendas</label><label className="check"><input disabled={!isAdmin} type="checkbox" checked={filters.ml_categoria_dispensa_nicho} onChange={(event) => updateFilter('ml_categoria_dispensa_nicho', event.target.checked)} />Ofertas das categorias do Mercado Livre dispensam as palavras-chave</label>{tagFields.map((field) => (
-        <TagsInput
-          key={field.key}
-          label={field.label}
-          hint={field.hint}
-          minLen={field.minLen ?? 3}
-          value={Array.isArray(filters[field.key]) ? (filters[field.key] as string[]) : []}
-          onChange={(value) =>
-            updateFilter(field.key, dedupeTermos(value, field.minLen ?? 3) as Filters[typeof field.key])
-          }
-        />
-      ))}</section><section className={`panel pacing-panel ${pacingError ? 'has-error' : ''}`}><h2>Ritmo</h2><p className="muted">A API verifica os limites seguros para proteger o número contra banimento.</p>{pacingError && <div className="pacing-error" role="alert"><strong>Risco para o número</strong><span>{pacingError}</span></div>}<div className="form-grid columns">{pacingFields.map(([key, label]) => <Field key={key} label={label} error={fields[`settings.pacing.${key}`] ?? fields[`pacing.${key}`] ?? fields[key]}><input disabled={!isAdmin} type="number" value={pacing[key]} onChange={(event) => setSettings((current) => ({ ...current, pacing: { ...pacing, [key]: Number(event.target.value) } }))} /></Field>)}</div></section><section className="panel"><h2>Conteúdo</h2><p>Tipos e limites do conteúdo enviado aos grupos.</p><div className="form-grid columns"><Field label="Ciclos de baseline"><input disabled={!isAdmin} type="number" value={content.baseline_ciclos} onChange={(event) => setSettings((current) => ({ ...current, content: { ...content, baseline_ciclos: Number(event.target.value) } }))} /></Field><label className="check"><input disabled={!isAdmin} type="checkbox" checked={content.aceitar_cupons} onChange={(event) => setSettings((current) => ({ ...current, content: { ...content, aceitar_cupons: event.target.checked } }))} />Enviar cupons<small>Ligado, cupom sai na própria trilha (junto com produto no mesmo ciclo). A cada intervalo pode repetir; cupom novo sai na hora.</small></label><Field label="Intervalo entre cupons (min)"><input disabled={!isAdmin || !content.aceitar_cupons} type="number" min="15" value={content.intervalo_cupom_minutos ?? 90} onChange={(event) => setSettings((current) => ({ ...current, content: { ...content, intervalo_cupom_minutos: Number(event.target.value) } }))} /><small>Padrão 90 (1h30). Mínimo 15.</small></Field><Field label="Links de cupom do Mercado Livre" className="wide">
-        <textarea
-          disabled={!isAdmin || !content.aceitar_cupons}
-          rows={8}
-          spellCheck={false}
-          value={cuponsMeliDraft}
-          onChange={(event) => setCuponsMeliDraft(event.target.value)}
-          onBlur={() => syncCuponsMeliDraft()}
-          placeholder={"https://lista.mercadolivre.com.br/_Container_14548284?coupon_campaign_id=14548284 | 30% OFF em LIQUIDA\nhttps://meli.la/2XoB7wc | 25% OFF acima de R$79 | HOJENOML"}
-        />
-        <small>
-          Um cupom por linha. Formato: <code>URL | título | código</code> (código opcional).
-          Ex.: <code>.../_Container_14548284?coupon_campaign_id=14548284 | 30% OFF em LIQUIDA</code>.
-          Pode usar espaço à vontade. Não cole a página genérica /cupons.
-        </small>
+      {(filters.publico_alvo ?? '').trim() && <div className="form-grid columns">
+        <Field label="Classificador" error={fields['settings.filters.classificador_publico']}><select disabled={!isAdmin} value={filters.classificador_publico ?? 'jev'} onChange={(event) => updateFilter('classificador_publico', event.target.value as Filters['classificador_publico'])}><option value="jev">Jev (TypeSafe)</option><option value="haiku">Claude Haiku</option></select></Field>
+        <Field label="Relevância mínima" error={fields['settings.filters.relevancia_minima']}><input disabled={!isAdmin} type="number" min="0" max="1" step="0.05" value={filters.relevancia_minima ?? 0.6} onChange={(event) => updateFilter('relevancia_minima', Number(event.target.value))} /></Field>
+      </div>}
+      <label className="check"><input disabled={!isAdmin} type="checkbox" checked={filters.uma_loja_por_ciclo} onChange={(event) => updateFilter('uma_loja_por_ciclo', event.target.checked)} />Uma loja por ciclo</label>
+      <label className="check"><input disabled={!isAdmin} type="checkbox" checked={filters.ml_ignora_desconto_e_vendas} onChange={(event) => updateFilter('ml_ignora_desconto_e_vendas', event.target.checked)} />Mercado Livre ignora desconto mínimo e máximo de vendas</label>
+      <label className="check"><input disabled={!isAdmin} type="checkbox" checked={filters.ml_categoria_dispensa_nicho} onChange={(event) => updateFilter('ml_categoria_dispensa_nicho', event.target.checked)} />Categorias do Mercado Livre dispensam as palavras-chave</label>
+      <label className="check"><input disabled={!isAdmin} type="checkbox" checked={content.aceitar_campanhas} onChange={(event) => setContent({ aceitar_campanhas: event.target.checked })} />Aceitar campanhas</label>
+      {scraperTagFields.map(tagInput)}
+      <Field label="Links de cupom do Mercado Livre" className="wide">
+        <textarea disabled={!isAdmin || !content.aceitar_cupons} rows={6} spellCheck={false} value={cuponsMeliDraft} onChange={(event) => setCuponsMeliDraft(event.target.value)} onBlur={() => syncCuponsMeliDraft()} placeholder="https://meli.la/2XoB7wc | 25% OFF acima de R$79 | HOJENOML" />
+        <small>Um por linha: <code>URL | título | código</code> (código opcional).</small>
       </Field>
       <Field label="Fila de produtos do Mercado Livre" className="wide">
-        <textarea
-          disabled={!isAdmin}
-          rows={10}
-          spellCheck={false}
-          value={produtosMeliDraft}
-          onChange={(event) => setProdutosMeliDraft(event.target.value)}
-          onBlur={() => syncProdutosMeliDraft()}
-          placeholder={"https://www.mercadolivre.com.br/produto/p/MLB123 | Panela antiaderente | 89.90 | 129.90 | https://http2.mlstatic.com/...webp"}
-        />
-        <small>
-          Um produto por linha: <code>URL | título | preço | preço_anterior | imagem</code>
-          (os dois últimos opcionais). Itens com mais de 48 h saem sozinhos. Enquanto o HTML
-          do ML estiver bloqueado, esta fila é a fonte do envio (createLink com o cookie).
-          {' '}
-          <a href={produtosMeliBookmarkletHref()} onClick={(event) => event.preventDefault()}>
-            Nina — copiar mais vendidos
-          </a>
-          {' '}
-          (arraste para os favoritos; no Opera aberto em /mais-vendidos logado, clique e cole aqui).
-        </small>
+        <textarea disabled={!isAdmin} rows={6} spellCheck={false} value={produtosMeliDraft} onChange={(event) => setProdutosMeliDraft(event.target.value)} onBlur={() => syncProdutosMeliDraft()} placeholder="https://www.mercadolivre.com.br/produto/p/MLB123 | Panela | 89.90 | 129.90 | https://...webp" />
+        <small>Um por linha: <code>URL | título | preço | preço_anterior | imagem</code>. Itens com mais de 48 h saem sozinhos. <a href={produtosMeliBookmarkletHref()} onClick={(event) => event.preventDefault()}>Nina — copiar mais vendidos</a> (arraste para os favoritos).</small>
       </Field>
       <label className="check"><input disabled={!isAdmin} type="checkbox" checked={content.aceitar_campanhas} onChange={(event) => setSettings((current) => ({ ...current, content: { ...content, aceitar_campanhas: event.target.checked } }))} />Aceitar campanhas</label><label className="check"><input disabled={!isAdmin} type="checkbox" checked={content.recado_instagram ?? false} onChange={(event) => setSettings((current) => ({ ...current, content: { ...content, recado_instagram: event.target.checked } }))} />Recado do Instagram a cada 4 h</label></div></section><EspelhoDoBot isAdmin={isAdmin} names={settings.mirror?.source_group_names ?? []} onChange={(source_group_names) => setSettings((current) => ({ ...current, mirror: { ...(current.mirror ?? defaultSettings.mirror!), enabled: true, source_group_names } }))} /><section className="panel"><h2>Agenda</h2><p>Horário de silêncio (Brasília) — nenhuma oferta nem recado entre o início e o fim. Início = fim desliga o silêncio.</p><div className="form-grid columns"><Field label="Intervalo de verificação (s)"><input disabled={!isAdmin} type="number" value={schedule.check_interval} onChange={(event) => setSettings((current) => ({ ...current, schedule: { ...schedule, check_interval: Number(event.target.value) } }))} /><small>Informativo na saúde do bot. O worker usa o intervalo global do serviço (CHECK_INTERVAL), não este campo.</small></Field><Field label="Silêncio começa"><input disabled={!isAdmin} type="time" value={schedule.quiet_hours?.start ?? ''} onChange={(event) => setSettings((current) => ({ ...current, schedule: { ...schedule, quiet_hours: { start: event.target.value, end: schedule.quiet_hours?.end ?? '08:00' } } }))} /></Field><Field label="Silêncio termina"><input disabled={!isAdmin} type="time" value={schedule.quiet_hours?.end ?? ''} onChange={(event) => setSettings((current) => ({ ...current, schedule: { ...schedule, quiet_hours: { start: schedule.quiet_hours?.start ?? '00:00', end: event.target.value } } }))} /></Field></div></section><section className="panel"><h2>Grupos e contas</h2><p>Destinos de publicação e contas usadas pelo bot.</p><div className="selection-columns"><fieldset><legend>Grupos</legend>{(groups.data ?? []).map((group: Group) => <label className="check" key={group.id}><input disabled={!isAdmin} type="checkbox" checked={groupIds.includes(group.id)} onChange={(event) => setGroupIds(event.target.checked ? [...groupIds, group.id] : groupIds.filter((value) => value !== group.id))} />{group.name ?? group.whatsapp_id}{group.warning && <small className="field-error">{group.warning}</small>}</label>)}</fieldset><fieldset><legend>Contas</legend>{(accounts.data ?? []).map((account: Account) => <label className="check" key={account.id}><input disabled={!isAdmin} type="checkbox" checked={accountIds.includes(account.id)} onChange={(event) => setAccountIds(event.target.checked ? [...accountIds, account.id] : accountIds.filter((value) => value !== account.id))} />{account.label} · {account.platform.name}</label>)}</fieldset></div></section>{isAdmin && <div className="sticky-save"><button className="button primary" disabled={save.isPending}>Salvar alterações</button></div>}</form><section className="panel runs-panel"><h2>Histórico de execuções</h2>{!runs.data?.items.length ? <p className="muted">Nenhuma execução registrada.</p> : <div className="responsive-table"><table><thead><tr><th>Início</th><th>Tipo</th><th>Status</th><th>Encontradas</th><th>Enviadas</th><th>Erro</th></tr></thead><tbody>{runs.data?.items.map((run) => <tr key={run.id}><td data-label="Início">{new Date(run.started_at).toLocaleString('pt-BR')}</td><td data-label="Tipo">{run.kind}</td><td data-label="Status"><StatusBadge value={run.status} /></td><td data-label="Encontradas">{run.offers_found ?? '—'}</td><td data-label="Enviadas">{run.offers_sent ?? '—'}</td><td data-label="Erro">{run.error ?? '—'}</td></tr>)}</tbody></table></div>}<div className="pagination"><button className="button ghost" disabled={runsPage === 1} onClick={() => setRunsPage((value) => value - 1)}>Anterior</button><span>P?gina {runsPage}</span><button className="button ghost" disabled={!runs.data || runsPage * runs.data.page_size >= runs.data.total} onClick={() => setRunsPage((value) => value + 1)}>Próxima</button></div></section></div>
 }

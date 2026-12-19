@@ -247,7 +247,7 @@ class Attribution(BaseModel):
 
 
 class Mirror(BaseModel):
-    """Espelho: Nina 1 captura; todo bot ativo envia pelo phone dele.
+    """Espelho: telefones de escuta capturam; todo bot ativo envia pelo phone dele.
 
     `enabled` fica sempre True (sem toggle). Campo permanece só por compatibilidade
     com settings antigos — a API/worker tratam bot ativo como inscrito.

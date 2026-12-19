@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { api, apiFailure } from '../api/client'
 import type { components } from '../api/schema'
@@ -13,7 +13,6 @@ import { BillingMetrics, PlanForm, SubscriptionPanel, type Plan } from './Platfo
 import { useBillingRefresh } from './useBillingRefresh'
 
 type Tenant = components['schemas']['TenantResponse']
-type MirrorSources = components['schemas']['MirrorSourceGroupsResponse']
 
 function TenantForm({ onClose, plans }: { onClose: () => void; plans: Plan[] }) {
   const refresh = useBillingRefresh(), { showToast } = useToast()
@@ -107,7 +106,7 @@ export function Platform() {
   const { user } = useAuth(), { showToast } = useToast(), queryClient = useQueryClient()
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<Tenant | null>(null), [editingPlan, setEditingPlan] = useState<Plan | null | undefined>(undefined)
-  const [tab, setTab] = useState<'tenants' | 'plans' | 'mirror'>('tenants')
+  const [tab, setTab] = useState<'tenants' | 'plans'>('tenants')
   const plans = useQuery({ queryKey: ['platform-plans'], enabled: !!user?.is_platform_admin, queryFn: async () => {
     const result = await api.GET('/api/platform/plans')
     if (!result.data) throw apiFailure(result.error, result.response)
@@ -126,13 +125,13 @@ export function Platform() {
   if (tenants.isLoading) return <Spinner label="Carregando contas" />
   return <div><div className="page-heading"><div><h1>Plataforma</h1><p>Contas, assinaturas e desempenho do Nina Bot.</p></div><button className="button primary" disabled={!plans.data?.some((plan) => plan.is_active)} onClick={() => setCreating(true)}><Plus />Nova conta de cliente</button></div>
     <BillingMetrics enabled={!!user.is_platform_admin} />
-    <div className="table-actions platform-tabs" role="tablist" aria-label="Gestão da plataforma"><button role="tab" aria-selected={tab === 'tenants'} className={`button ${tab === 'tenants' ? 'primary' : 'ghost'}`} onClick={() => setTab('tenants')}>Contas</button><button role="tab" aria-selected={tab === 'plans'} className={`button ${tab === 'plans' ? 'primary' : 'ghost'}`} onClick={() => setTab('plans')}>Planos</button><button role="tab" aria-selected={tab === 'mirror'} className={`button ${tab === 'mirror' ? 'primary' : 'ghost'}`} onClick={() => setTab('mirror')}>Espelho</button></div>
+    <div className="table-actions platform-tabs" role="tablist" aria-label="Gestão da plataforma"><button role="tab" aria-selected={tab === 'tenants'} className={`button ${tab === 'tenants' ? 'primary' : 'ghost'}`} onClick={() => setTab('tenants')}>Contas</button><button role="tab" aria-selected={tab === 'plans'} className={`button ${tab === 'plans' ? 'primary' : 'ghost'}`} onClick={() => setTab('plans')}>Planos</button></div>
     {tenants.isError && <div className="page-error">{errorMessage(tenants.error)}</div>}{plans.isError && <div className="page-error">{errorMessage(plans.error)}</div>}
     {tab === 'tenants' ? <div className="responsive-table"><table><thead><tr><th>Conta</th><th>Plano</th><th>Assinatura</th><th>MRR</th><th>Uso / limite</th><th>Criada em</th><th>Envios (30 dias)</th><th>Ações</th></tr></thead><tbody>{tenants.data?.map((tenant) => <tr key={tenant.id}>
       <td data-label="Conta"><strong>{tenant.name}</strong>{tenant.is_internal && <small className="status-badge">Interna</small>}<small><StatusBadge value={tenant.status} /></small></td><td data-label="Plano">{tenant.plan?.name || '—'}</td><td data-label="Assinatura">{tenant.subscription ? <StatusBadge value={tenant.subscription.status} /> : '—'}</td><td data-label="MRR">{tenant.is_internal ? '—' : formatBRL(tenant.mrr)}</td>
       <td data-label="Uso / limite">{([['bots', 'bots', 'max_bots'], ['phones', 'telefones', 'max_phones'], ['groups', 'grupos', 'max_groups']] as const).map(([key, label, limit]) => <small key={key}>{tenant.usage?.[key] ?? 0} / {tenant.plan?.limits[limit] ?? '∞'} {label}</small>)}</td><td data-label="Criada em">{formatDate(tenant.created_at)}</td><td data-label="Envios (30 dias)">{tenant.successful_sends_30d}</td>
       <td data-label="Ações"><div className="table-actions">{!tenant.is_internal && <button className="button ghost" disabled={!plans.data} onClick={() => setEditing(tenant)}>Editar assinatura</button>}{tenant.id !== user.tenant.id && !toggle.isPending && <ConfirmButton question={tenant.status === 'active' ? `Suspender ${tenant.name}? Os bots ativos serão pausados e o acesso será bloqueado.` : `Reativar ${tenant.name}? Os bots continuarão pausados.`} onConfirm={() => toggle.mutate(tenant)}>{tenant.status === 'active' ? 'Suspender' : 'Reativar'}</ConfirmButton>}</div></td>
-    </tr>)}</tbody></table></div> : tab === 'plans' ? <section className="panel"><div className="page-heading"><h2>Planos</h2><button className="button primary" onClick={() => setEditingPlan(null)}><Plus />Novo plano</button></div>{plans.isPending ? <Spinner label="Carregando planos" /> : <div className="responsive-table"><table><thead><tr><th>Plano</th><th>Preço</th><th>Limites</th><th>Status</th><th>Ações</th></tr></thead><tbody>{plans.data?.map((plan) => <tr key={plan.id}><td data-label="Plano">{plan.name}<small>{plan.code}</small></td><td data-label="Preço">{formatBRL(plan.price)} / {plan.interval === 'year' ? 'ano' : 'mês'}</td><td data-label="Limites">{plan.limits.max_bots ?? '∞'} bots · {plan.limits.max_phones ?? '∞'} telefones · {plan.limits.max_groups ?? '∞'} grupos</td><td data-label="Status"><StatusBadge value={plan.is_active ? 'active' : 'disabled'} /></td><td data-label="Ações"><button className="button ghost" onClick={() => setEditingPlan(plan)}>Editar plano</button></td></tr>)}</tbody></table></div>}</section> : <MirrorSourcesPanel />}
+    </tr>)}</tbody></table></div> : <section className="panel"><div className="page-heading"><h2>Planos</h2><button className="button primary" onClick={() => setEditingPlan(null)}><Plus />Novo plano</button></div>{plans.isPending ? <Spinner label="Carregando planos" /> : <div className="responsive-table"><table><thead><tr><th>Plano</th><th>Preço</th><th>Limites</th><th>Status</th><th>Ações</th></tr></thead><tbody>{plans.data?.map((plan) => <tr key={plan.id}><td data-label="Plano">{plan.name}<small>{plan.code}</small></td><td data-label="Preço">{formatBRL(plan.price)} / {plan.interval === 'year' ? 'ano' : 'mês'}</td><td data-label="Limites">{plan.limits.max_bots ?? '∞'} bots · {plan.limits.max_phones ?? '∞'} telefones · {plan.limits.max_groups ?? '∞'} grupos</td><td data-label="Status"><StatusBadge value={plan.is_active ? 'active' : 'disabled'} /></td><td data-label="Ações"><button className="button ghost" onClick={() => setEditingPlan(plan)}>Editar plano</button></td></tr>)}</tbody></table></div>}</section>}
     {creating && <TenantForm plans={plans.data || []} onClose={() => setCreating(false)} />}{editing && <SubscriptionPanel tenant={editing} plans={plans.data || []} onClose={() => setEditing(null)} />}{editingPlan !== undefined && <PlanForm plan={editingPlan} onClose={() => setEditingPlan(undefined)} />}
   </div>
 }

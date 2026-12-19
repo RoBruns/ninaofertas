@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiFailure } from '../../api/client'
 import { errorMessage } from '../../api/management'
@@ -6,16 +7,7 @@ import { Field } from '../../components/Management'
 import { PageHeader } from '../../components/v3/PageHeader'
 import { Spinner } from '../../components/Spinner'
 import { useToast } from '../../components/useToast'
-import { useAuth } from '../../auth/useAuth'
 import { v3api } from '../../v3/api'
-
-type MirrorSources = {
-  selected: string[]
-  candidates: string[]
-  max_selected: number
-  source: string
-  pending_skipped?: number
-}
 
 type FeedSource = {
   id: string
@@ -52,7 +44,6 @@ function fmtWhen(iso: string | null) {
 }
 
 export function FontesEspelho() {
-  const { user } = useAuth()
   const { showToast } = useToast()
   const qc = useQueryClient()
   const [rssName, setRssName] = useState('')
@@ -109,36 +100,12 @@ export function FontesEspelho() {
   })
 
   const mirror = useQuery({
-    queryKey: ['platform-mirror-sources'],
-    enabled: !!user?.is_platform_admin,
+    queryKey: ['mirror-sources'],
     queryFn: async () => {
-      const result = await api.GET('/api/platform/mirror/source-groups')
+      const result = await api.GET('/api/phones/mirror-sources')
       if (!result.data) throw apiFailure(result.error, result.response)
-      return result.data as MirrorSources
+      return result.data
     },
-  })
-  const [draft, setDraft] = useState<string[] | null>(null)
-  const max = mirror.data?.max_selected ?? 3
-  const selected = draft ?? mirror.data?.selected.slice(0, max) ?? []
-  const saveMirror = useMutation({
-    mutationFn: async () => {
-      const result = await api.PUT('/api/platform/mirror/source-groups', {
-        body: { names: selected, reset_to_default: false },
-      })
-      if (!result.data) throw apiFailure(result.error, result.response)
-      return result.data as MirrorSources
-    },
-    onSuccess: async (data) => {
-      setDraft(null)
-      await qc.invalidateQueries({ queryKey: ['platform-mirror-sources'] })
-      showToast(
-        data.pending_skipped
-          ? `Espelho salvo. ${data.pending_skipped} pendente(s) saíram.`
-          : 'Origens do espelho salvas.',
-        'success',
-      )
-    },
-    onError: (e) => showToast(errorMessage(e), 'error'),
   })
 
   if (feeds.isLoading) return <Spinner label="Carregando fontes" />
@@ -219,65 +186,27 @@ export function FontesEspelho() {
         </div>
       </section>
 
-      {user?.is_platform_admin ? (
-        <section className="panel">
-          <h2>Espelho WhatsApp (Nina 1)</h2>
-          <p className="muted">
-            Até {max} grupos de origem. Menos origem = fila curta. Fonte: {mirror.data?.source ?? '—'}.
-          </p>
-          {mirror.isLoading ? (
-            <Spinner label="Carregando origens" />
-          ) : mirror.isError || !mirror.data ? (
-            <div className="page-error">{errorMessage(mirror.error)}</div>
-          ) : (
-            <>
-              <fieldset>
-                <legend>Escolha até {max}</legend>
-                <div className="selection-columns">
-                  {mirror.data.candidates.map((name) => {
-                    const checked = selected.includes(name)
-                    const blocked = !checked && selected.length >= max
-                    return (
-                      <label className="check" key={name}>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          disabled={blocked || saveMirror.isPending}
-                          onChange={() =>
-                            setDraft(
-                              checked
-                                ? selected.filter((n) => n !== name)
-                                : selected.length >= max
-                                  ? selected
-                                  : [...selected, name],
-                            )
-                          }
-                        />
-                        {name}
-                      </label>
-                    )
-                  })}
-                </div>
-              </fieldset>
-              <p className="muted">
-                {selected.length} / {max} selecionados.
-              </p>
-              <div className="form-actions">
-                <button
-                  className="button primary"
-                  type="button"
-                  disabled={saveMirror.isPending || selected.length < 1}
-                  onClick={() => saveMirror.mutate()}
-                >
-                  Salvar origens do espelho
-                </button>
-              </div>
-            </>
-          )}
-        </section>
-      ) : (
-        <p className="muted">Allowlist global do espelho: peça ao platform admin.</p>
-      )}
+      <section className="panel">
+        <h2>Espelho WhatsApp</h2>
+        <p className="muted">
+          Grupos lidos pelos números que espelham. Para mudar, edite o número em <Link to="/telefones">Telefones</Link>.
+        </p>
+        {mirror.isLoading ? (
+          <Spinner label="Carregando origens" />
+        ) : mirror.isError ? (
+          <div className="page-error">{errorMessage(mirror.error)}</div>
+        ) : mirror.data?.length ? (
+          <ul>
+            {mirror.data.map((item) => (
+              <li key={`${item.phone_id}-${item.name}`}>
+                {item.name} <small className="muted">· {item.phone_label}</small>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">Nenhum número espelhando.</p>
+        )}
+      </section>
     </div>
   )
 }

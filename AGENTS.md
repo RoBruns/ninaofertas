@@ -8,7 +8,7 @@ o código vence — e corrija este arquivo.
 
 **Nina Bot**, produto multi-conta de marketing de afiliados. A operação da Nina é
 uma conta interna; cada cliente tem seus próprios usuários e dados operacionais.
-Um worker Python **espelha** ofertas que a **Nina 1** captura em grupos de
+Um worker Python **espelha** ofertas que os **telefones de escuta** capturam em grupos de
 origem (ADR-036/037; scraper/API de produtos desligado por padrão), filtra por
 nicho, gera link de afiliado e publica em **grupos de WhatsApp** pela
 evolution-api. Uma **API FastAPI** e um **dashboard React** configuram e
@@ -48,7 +48,7 @@ nina-worker (APScheduler) ──────────────── nina-
 ```
 
 - **Worker** (`python -m worker.main`): por padrão **só espelho** (ADR-037) — drena
-  `mirror_inbox` a cada 5 s (Nina 1 → nicho/afiliado/freio → envio nos grupos do bot).
+  `mirror_inbox` a cada 5 s (telefones de escuta → nicho/afiliado/freio → envio nos grupos do bot).
   Scraper/API de produtos só com `ENABLE_SCRAPER_DISCOVERY=1`. Também: comandos do
   dashboard, importação de vendas às 06:00, alertas a cada 5 min, recado do Instagram.
 - **API** (`python -m api.serve`, socket IPv4+IPv6): auth JWT + refresh em cookie,

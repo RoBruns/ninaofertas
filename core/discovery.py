@@ -8,7 +8,7 @@ import os
 def scraper_discovery_enabled() -> bool:
     """Scraper/API de ofertas só liga com ENABLE_SCRAPER_DISCOVERY=1.
 
-    Padrão desligado (ADR-037): o worker publica só o que a Nina 1 espelha.
+    Padrão desligado (ADR-037): o worker publica só o que os telefones de escuta espelham.
     Testes ligam a flag via conftest.
     """
     raw = (os.getenv("ENABLE_SCRAPER_DISCOVERY") or "").strip().lower()

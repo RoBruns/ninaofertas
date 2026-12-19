@@ -1,39 +1,27 @@
-"""Allowlist de origem do espelho — dono: plataforma (Nina 1)."""
+"""Origens do espelho: cada telefone de escuta tem a sua lista (ADR-049).
+
+Um telefone com papel `listen` ou `both` escuta os grupos cujo nome está em
+`phones.mirror_sources`. Telefones de conta interna alimentam os bots de todas
+as contas (como a Nina 1 fazia); os de cliente alimentam só os bots da conta.
+O bot pode restringir com `mirror.source_group_names`; vazio = todas as fontes.
+"""
 
 from __future__ import annotations
 
-import os
-import threading
-import time
 from typing import Any
+from uuid import UUID
 
-# Grupos/canais que a Nina 1 escuta para toda a base (ADR-036).
-# Catálogo padrão; a lista efetiva pode ser reduzida no dashboard (ADR-043).
-PLATFORM_SOURCE_GROUP_NAMES: tuple[str, ...] = (
-    "Achadinho da Loe #236",
-    "Achadinhos & Ofertas",
-    "casa e decorações",
-    "Economizei 430",
-    "MELHORES OFERTAS",
-    "Ofertas da Gio #147",
-    "PROMO CASINHA #6",
-    "Promos do Dia #259",
-    "Criadores e Afiliados Shopee Brasil",
-)
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
 
-# Teto operacional da allowlist ativa (fila curta; cupom não esgota na espera).
-MAX_PLATFORM_SOURCE_GROUPS = 3
-SETTING_KEY = "mirror_source_group_names"
+from core.mirror_match import nome_na_allowlist, normalizar_nome_grupo
+from core.mirror_webhook import LISTEN_ROLES, SEND_ROLES
+from core.models import Bot, MirrorInbox, Phone, Tenant
 
-_cache_lock = threading.Lock()
-_cache: list[str] | None = None
-_cache_at = 0.0
-_CACHE_TTL = 30.0
+MAX_SOURCES_PER_PHONE = 40
 
 
-def _limpar_nomes(raw: Any, *, limite: int | None = None) -> list[str]:
-    from core.mirror_match import normalizar_nome_grupo
-
+def limpar_nomes(raw: Any, *, limite: int | None = None) -> list[str]:
     out: list[str] = []
     seen: set[str] = set()
     if not isinstance(raw, list):
@@ -52,129 +40,40 @@ def _limpar_nomes(raw: Any, *, limite: int | None = None) -> list[str]:
     return out
 
 
-def _from_env_or_default() -> list[str]:
-    raw = (os.getenv("MIRROR_SOURCE_GROUPS") or "").strip()
-    if not raw:
-        return list(PLATFORM_SOURCE_GROUP_NAMES)
-    names = _limpar_nomes([line.strip() for line in raw.splitlines() if line.strip()])
-    return names or list(PLATFORM_SOURCE_GROUP_NAMES)
+def _tenant_interno(session: Session, tenant_id: UUID | None) -> bool:
+    if tenant_id is None:
+        return False
+    return bool(session.scalar(select(Tenant.is_internal).where(Tenant.id == tenant_id)))
 
 
-def invalidate_platform_source_cache() -> None:
-    global _cache, _cache_at
-    with _cache_lock:
-        _cache = None
-        _cache_at = 0.0
-
-
-def _ler_do_banco(session) -> list[str] | None:
-    from core.models import PlatformSetting
-
-    row = session.get(PlatformSetting, SETTING_KEY)
-    if row is None:
-        return None
-    names = _limpar_nomes(row.value, limite=MAX_PLATFORM_SOURCE_GROUPS)
-    return names or None
-
-
-def salvar_platform_source_group_names(session, names: list[str]) -> list[str]:
-    """Persiste a allowlist ativa (1..MAX). Invalida o cache."""
-    from core.models import PlatformSetting
-    from core import relogio
-
-    limpos = _limpar_nomes(names, limite=MAX_PLATFORM_SOURCE_GROUPS)
-    if not limpos:
-        raise ValueError("Escolha ao menos um grupo de origem")
-    if len(limpos) > MAX_PLATFORM_SOURCE_GROUPS:
-        raise ValueError(f"No máximo {MAX_PLATFORM_SOURCE_GROUPS} grupos de origem")
-    row = session.get(PlatformSetting, SETTING_KEY)
-    if row is None:
-        row = PlatformSetting(key=SETTING_KEY, value=limpos)
-        session.add(row)
-    else:
-        row.value = limpos
-        row.updated_at = relogio.agora_banco()
-    session.flush()
-    invalidate_platform_source_cache()
-    with _cache_lock:
-        global _cache, _cache_at
-        _cache = list(limpos)
-        _cache_at = time.monotonic()
-    return limpos
-
-
-def limpar_platform_source_override(session) -> None:
-    """Remove override do banco; volta env/padrão. Invalida o cache."""
-    from core.models import PlatformSetting
-
-    row = session.get(PlatformSetting, SETTING_KEY)
-    if row is not None:
-        session.delete(row)
-        session.flush()
-    invalidate_platform_source_cache()
-
-
-def platform_source_group_names(session=None) -> list[str]:
-    """Lista efetiva: banco (dashboard) → env `MIRROR_SOURCE_GROUPS` → padrão."""
-    global _cache, _cache_at
-    agora = time.monotonic()
-    with _cache_lock:
-        if _cache is not None and agora - _cache_at < _CACHE_TTL:
-            return list(_cache)
-
-    nomes: list[str] | None = None
-    if session is not None:
-        nomes = _ler_do_banco(session)
-    else:
-        try:
-            from core import db
-
-            with db.get_session() as sess:
-                nomes = _ler_do_banco(sess)
-        except Exception:
-            nomes = None
-
-    if not nomes:
-        nomes = _from_env_or_default()
-
-    with _cache_lock:
-        _cache = list(nomes)
-        _cache_at = time.monotonic()
-    return list(nomes)
-
-
-def catalogo_candidatos(session) -> list[str]:
-    """Catálogo para o picker: padrão + grupos sincronizados na Nina 1."""
-    from core.models import Group, Phone
-    from sqlalchemy import select
-
-    base = list(PLATFORM_SOURCE_GROUP_NAMES)
-    listen_ids = list(
-        session.scalars(select(Phone.id).where(Phone.is_platform_listen.is_(True))).all()
-    )
-    extras: list[str] = []
-    if listen_ids:
-        extras = list(
-            session.scalars(
-                select(Group.name)
-                .where(
-                    Group.phone_id.in_(listen_ids),
-                    Group.name.is_not(None),
-                    Group.status == "active",
-                )
-                .order_by(Group.name.asc())
-            ).all()
+def listen_phones_visiveis(session: Session, owner_id: UUID) -> list[Phone]:
+    """Telefones de escuta que alimentam os bots desta conta."""
+    internos = select(Tenant.id).where(Tenant.is_internal.is_(True))
+    return list(
+        session.scalars(
+            select(Phone)
+            .where(
+                Phone.role.in_(LISTEN_ROLES),
+                or_(Phone.owner_id == owner_id, Phone.owner_id.in_(internos)),
+            )
+            .order_by(Phone.created_at)
         )
-    return _limpar_nomes([*base, *[n for n in extras if n]], limite=80)
+    )
 
 
-def origem_efetiva(session) -> str:
-    if _ler_do_banco(session) is not None:
-        return "database"
-    if (os.getenv("MIRROR_SOURCE_GROUPS") or "").strip():
-        return "env"
-    return "default"
+def nomes_visiveis(session: Session, owner_id: UUID) -> list[str]:
+    nomes: list[str] = []
+    for phone in listen_phones_visiveis(session, owner_id):
+        nomes.extend(phone.mirror_sources or [])
+    return limpar_nomes(nomes)
 
+
+def bot_escuta_origem(
+    nome_grupo: str | None, fontes_do_telefone: list[str], bot_subset: list[str] | None
+) -> bool:
+    if not nome_na_allowlist(nome_grupo, fontes_do_telefone):
+        return False
+    return not bot_subset or nome_na_allowlist(nome_grupo, bot_subset)
 
 def allowlist_para_bot(bot_subset: list[str] | None, session=None) -> list[str]:
     """Lista efetiva deste bot (ADR-047).
@@ -199,6 +98,12 @@ def allowlist_para_bot(bot_subset: list[str] | None, session=None) -> list[str]:
         out.append(name)
     return out
 
+def allowlist_para_bot(
+    bot_subset: list[str] | None, session: Session, owner_id: UUID
+) -> list[str]:
+    """Lista efetiva do bot: a própria ou, vazia, todas as fontes visíveis."""
+    proprias = limpar_nomes(list(bot_subset or []))
+    return proprias or nomes_visiveis(session, owner_id)
 
 def _subset_do_bot(session, bot_id) -> list[str]:
     from core.bot_settings import BotSettings
@@ -265,6 +170,37 @@ def pular_pending_do_bot(session, bot_id, allow: list[str]) -> int:
         item.status = "skipped"
         item.skip_reason = "origem_fora_allowlist"
         n += 1
+    return n
+
+
+def pular_pending_do_bot(session: Session, bot_id, allow: list[str]) -> int:
+    """Tira da fila deste bot o pending de origem que ele deixou de escutar."""
+    pending = list(
+        session.scalars(
+            select(MirrorInbox).where(
+                MirrorInbox.bot_id == bot_id,
+                MirrorInbox.status == "pending",
+            )
+        )
+    )
+    n = _pular(pending, allow)
+    if n:
+        session.flush()
+    return n
+
+
+def pular_pending_do_telefone(session: Session, phone: Phone) -> int:
+    """Tira da fila o pending deste telefone que saiu das fontes ou parou de escutar."""
+    pending = list(
+        session.scalars(
+            select(MirrorInbox).where(
+                MirrorInbox.listen_phone_id == phone.id,
+                MirrorInbox.status == "pending",
+            )
+        )
+    )
+    allow = list(phone.mirror_sources or []) if phone.role in LISTEN_ROLES else []
+    n = _pular(pending, allow)
     if n:
         session.flush()
     return n

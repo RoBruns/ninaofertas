@@ -11,13 +11,11 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from core.bot_settings import BotSettings, Mirror
 from core.link_parser import detectar_loja, extrair_links_oferta, loja_para_platform_slug, substituir_urls
-from core.mirror_match import nome_na_allowlist
 from core.mirror_sources import (
     allowlist_para_bot,
-    invalidate_platform_source_cache,
-    platform_source_group_names,
-    pular_pending_fora_da_allowlist,
-    salvar_platform_source_group_names,
+    bot_escuta_origem,
+    bots_que_recebem,
+    pular_pending_do_telefone,
 )
 from core.models import Bot, Group, MirrorCapture, MirrorInbox, Phone, Tenant
 from core.platforms.base import OfertaCapturada
@@ -87,61 +85,117 @@ def test_allowlist_plataforma_e_lista_propria_do_bot():
     assert "Tech do Dia" not in platform_source_group_names()
 
 
-def test_salvar_allowlist_plataforma_e_pula_pending(session_factory) -> None:
-    invalidate_platform_source_cache()
+def test_allowlist_para_bot_vazia_usa_fontes_dos_telefones_de_escuta(session_factory) -> None:
     admin = add_user(session_factory, email="mirror-src@nina.test", role="admin")
+    with session_factory.begin() as session:
+        session.add_all(
+            [
+                Phone(
+                    id=uuid4(),
+                    owner_id=admin.tenant_id,
+                    label="Escuta A",
+                    number="5511999000666",
+                    evolution_instance="escuta-a",
+                    role="listen",
+                    mirror_sources=["MELHORES OFERTAS"],
+                ),
+                Phone(
+                    id=uuid4(),
+                    owner_id=admin.tenant_id,
+                    label="Escuta B",
+                    number="5511999000667",
+                    evolution_instance="escuta-b",
+                    role="both",
+                    mirror_sources=["Tech do Dia", "melhores ofertas"],
+                ),
+                Phone(
+                    id=uuid4(),
+                    owner_id=admin.tenant_id,
+                    label="Envio",
+                    number="5511999000668",
+                    evolution_instance="envio",
+                    role="send",
+                    mirror_sources=["Ignorado"],
+                ),
+            ]
+        )
+        session.flush()
+        assert allowlist_para_bot([], session, admin.tenant_id) == [
+            "MELHORES OFERTAS",
+            "Tech do Dia",
+        ]
+        assert allowlist_para_bot(
+            ["Tech do Dia", "  Tech do Dia "], session, admin.tenant_id
+        ) == ["Tech do Dia"]
+
+
+def test_telefone_de_cliente_so_alimenta_bots_da_conta(session_factory) -> None:
+    dono = add_user(session_factory, email="mirror-dono@nina.test", role="admin")
+    outro = add_user(session_factory, email="mirror-outro@nina.test", role="admin")
+    with session_factory.begin() as session:
+        for tenant_id in (dono.tenant_id, outro.tenant_id):
+            session.get(Tenant, tenant_id).is_internal = False
+        phone = Phone(
+            id=uuid4(),
+            owner_id=dono.tenant_id,
+            label="Escuta",
+            evolution_instance="escuta-cliente",
+            role="listen",
+            mirror_sources=["MELHORES OFERTAS"],
+        )
+        envio_dono = Phone(id=uuid4(), owner_id=dono.tenant_id, label="Envio", role="send")
+        envio_outro = Phone(id=uuid4(), owner_id=outro.tenant_id, label="Envio", role="both")
+        session.add_all([phone, envio_dono, envio_outro])
+        session.flush()
+        session.add_all(
+            [
+                Bot(id=uuid4(), owner_id=dono.tenant_id, name="Meu", slug="meu-bot", status="active", phone_id=envio_dono.id, settings={}),
+                Bot(id=uuid4(), owner_id=outro.tenant_id, name="Alheio", slug="alheio-bot", status="active", phone_id=envio_outro.id, settings={}),
+                Bot(id=uuid4(), owner_id=dono.tenant_id, name="Na escuta", slug="na-escuta-bot", status="active", phone_id=phone.id, settings={}),
+            ]
+        )
+        session.flush()
+        assert [bot.name for bot in bots_que_recebem(session, phone)] == ["Meu"]
+        session.get(Tenant, dono.tenant_id).is_internal = True
+        session.flush()
+        assert {bot.name for bot in bots_que_recebem(session, phone)} == {"Meu", "Alheio"}
+
+
+def test_tirar_fonte_do_telefone_pula_pending_dela(session_factory) -> None:
+    admin = add_user(session_factory, email="mirror-fila@nina.test", role="admin")
     with session_factory.begin() as session:
         phone = Phone(
             id=uuid4(),
             owner_id=admin.tenant_id,
-            label="Nina 1",
-            number="5511999000666",
-            evolution_instance="nina-1-src",
-            is_platform_listen=True,
+            label="Escuta",
+            evolution_instance="escuta-fila",
+            role="listen",
+            mirror_sources=["MELHORES OFERTAS"],
         )
         session.add(phone)
         session.flush()
-        bot = Bot(
-            id=uuid4(),
-            owner_id=admin.tenant_id,
-            name="Bot src",
-            slug="bot-src-allow",
-            status="active",
-            phone_id=phone.id,
-            settings={},
-        )
+        bot = Bot(id=uuid4(), owner_id=admin.tenant_id, name="Bot", slug="bot-fila", status="active", settings={})
         session.add(bot)
         session.flush()
-        session.add(
-            MirrorInbox(
-                owner_id=admin.tenant_id,
-                bot_id=bot.id,
-                listen_phone_id=phone.id,
-                source_whatsapp_id="g-a@g.us",
-                source_group_name="MELHORES OFERTAS",
-                message_key="keep",
-                body_text="ok",
-                status="pending",
+        for chave, nome in (("keep", "MELHORES OFERTAS"), ("drop", "Achadinhos & Ofertas")):
+            session.add(
+                MirrorInbox(
+                    owner_id=admin.tenant_id,
+                    bot_id=bot.id,
+                    listen_phone_id=phone.id,
+                    source_whatsapp_id=f"{chave}@g.us",
+                    source_group_name=nome,
+                    message_key=chave,
+                    body_text="oferta",
+                    status="pending",
+                )
             )
-        )
-        session.add(
-            MirrorInbox(
-                owner_id=admin.tenant_id,
-                bot_id=bot.id,
-                listen_phone_id=phone.id,
-                source_whatsapp_id="g-b@g.us",
-                source_group_name="Achadinhos & Ofertas",
-                message_key="drop",
-                body_text="fora",
-                status="pending",
-            )
-        )
-        chosen = salvar_platform_source_group_names(session, ["MELHORES OFERTAS", "Ofertas da Gio #147"])
-        assert chosen == ["MELHORES OFERTAS", "Ofertas da Gio #147"]
-        skipped = pular_pending_fora_da_allowlist(session, chosen)
-        assert skipped == 1
-        assert platform_source_group_names(session) == chosen
-    invalidate_platform_source_cache()
+        session.flush()
+        assert pular_pending_do_telefone(session, phone) == 1
+        phone.role = "send"
+        assert pular_pending_do_telefone(session, phone) == 1
+        status = {item.message_key: item.status for item in session.query(MirrorInbox).all()}
+        assert status == {"keep": "skipped", "drop": "skipped"}
 
 
 def test_allowlist_da_plataforma_preserva_fila_do_bot_com_origem_propria(session_factory) -> None:
@@ -330,7 +384,12 @@ def test_webhook_recusa_sem_token(client, webhook_secret: str) -> None:
     assert response.status_code == 401
 
 
-def _seed_platform_listen(session: Session, *, instance: str = "nina1-listen") -> Phone:
+def _seed_platform_listen(
+    session: Session,
+    *,
+    instance: str = "nina1-listen",
+    sources: tuple[str, ...] = ("MELHORES OFERTAS", "Tech do Dia"),
+) -> Phone:
     tenant = Tenant(id=uuid4(), name="Plataforma Nina", is_internal=True)
     session.add(tenant)
     session.flush()
@@ -340,7 +399,8 @@ def _seed_platform_listen(session: Session, *, instance: str = "nina1-listen") -
         label="Nina 1",
         number="5511888000001",
         evolution_instance=instance,
-        is_platform_listen=True,
+        role="listen",
+        mirror_sources=list(sources),
     )
     session.add(phone)
     session.flush()
@@ -723,7 +783,7 @@ def test_webhook_guarda_miniatura_da_previa_do_link(
         assert item.media_path == esperado
 
 
-def test_webhook_ignora_phone_sem_flag_plataforma(
+def test_webhook_ignora_telefone_de_envio_mesmo_com_rotulo_nina1(
     client,
     session_factory: sessionmaker[Session],
     webhook_secret: str,
@@ -734,10 +794,11 @@ def test_webhook_ignora_phone_sem_flag_plataforma(
             Phone(
                 id=uuid4(),
                 owner_id=admin.tenant_id,
-                label="Comum",
+                label="Nina 1",
                 number="5511999000099",
                 evolution_instance="phone-comum",
-                is_platform_listen=False,
+                role="send",
+                mirror_sources=["MELHORES OFERTAS"],
             )
         )
         session.add(
@@ -763,115 +824,7 @@ def test_webhook_ignora_phone_sem_flag_plataforma(
         },
     )
     assert response.status_code == 200
-    assert response.json()["ignored"] == "not_platform_listen"
-
-
-def test_sync_chumba_escuta_pelo_rotulo_nina1(session_factory: sessionmaker[Session]) -> None:
-    from core.mirror_webhook import sync_platform_listen_flags
-
-    admin = add_user(session_factory, email="mirror-sync@nina.test", role="admin")
-    nina_id = uuid4()
-    outro_id = uuid4()
-    with session_factory.begin() as session:
-        session.add(
-            Phone(
-                id=outro_id,
-                owner_id=admin.tenant_id,
-                label="Nina 2",
-                number="5511999000088",
-                evolution_instance="nina2-sync",
-                is_platform_listen=True,  # flag errada: sync deve limpar
-            )
-        )
-        session.add(
-            Phone(
-                id=nina_id,
-                owner_id=admin.tenant_id,
-                label="Nina 1",
-                number="5511999000087",
-                evolution_instance="nina1-sync",
-                is_platform_listen=False,  # sync deve ligar pelo rótulo
-            )
-        )
-
-    with session_factory.begin() as session:
-        chosen = sync_platform_listen_flags(session)
-        assert chosen is not None
-        assert chosen.id == nina_id
-        nina = session.get(Phone, nina_id)
-        outro = session.get(Phone, outro_id)
-        assert nina is not None and nina.is_platform_listen is True
-        assert outro is not None and outro.is_platform_listen is False
-
-
-def test_webhook_aceita_nina1_mesmo_sem_flag_previa(
-    client,
-    session_factory: sessionmaker[Session],
-    webhook_secret: str,
-) -> None:
-    """Deploy antigo: Nina 1 sem flag ainda captura após sync pelo rótulo."""
-    admin = add_user(session_factory, email="mirror-label@nina.test", role="admin")
-    send_id = uuid4()
-    with session_factory.begin() as session:
-        listen = Phone(
-            id=uuid4(),
-            owner_id=admin.tenant_id,
-            label="Nina 1",
-            number="5511888000099",
-            evolution_instance="nina1-label-only",
-            is_platform_listen=False,
-        )
-        session.add(listen)
-        session.add(
-            Group(
-                id=uuid4(),
-                owner_id=admin.tenant_id,
-                phone_id=listen.id,
-                name="MELHORES OFERTAS",
-                whatsapp_id="120363label@g.us",
-            )
-        )
-        session.add(
-            Phone(
-                id=send_id,
-                owner_id=admin.tenant_id,
-                label="Nina 2",
-                number="5511999000077",
-                evolution_instance="send-label",
-            )
-        )
-        session.add(
-            Bot(
-                id=uuid4(),
-                owner_id=admin.tenant_id,
-                name="Bot",
-                slug="bot-label-listen",
-                status="active",
-                phone_id=send_id,
-                settings=BotSettings(mirror=Mirror(enabled=True)).model_dump(mode="json"),
-            )
-        )
-
-    response = client.post(
-        f"/api/webhooks/evolution?token={webhook_secret}",
-        json={
-            "event": "messages.upsert",
-            "instance": "nina1-label-only",
-            "data": {
-                "key": {
-                    "remoteJid": "120363label@g.us",
-                    "fromMe": False,
-                    "id": "MSG-LABEL",
-                },
-                "pushName": "x",
-                "message": {"conversation": "https://shopee.com.br/a/b oferta"},
-            },
-        },
-    )
-    assert response.status_code == 200
-    body = response.json()
-    assert body.get("ignored") != "not_platform_listen"
-    assert body.get("accepted", 0) >= 1
+    assert response.json()["ignored"] == "not_listen"
 
 
 def test_webhook_ignora_grupo_fora_da_allowlist(

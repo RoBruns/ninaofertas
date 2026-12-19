@@ -27,12 +27,17 @@ aceita alteração de tenant ou dessa permissão nas rotas comuns.
 | `POST /api/phones/{phone_id}/instance/token/sync` | Admin da conta | Busca e regrava token da instância; devolve `PhoneResponse`; sem instância → 409 `NO_INSTANCE`; instância/token inexistente → 404; audita só fingerprint |
 | `GET /api/phones/{phone_id}/status` | Usuário da conta | `PhoneResponse` com estado consultado na Evolution; `connecting` significa aguardando leitura do QR; preenche número ausente por `ownerJid` ao conectar; indisponível → 503 |
 
-A escuta da plataforma é o telefone com rótulo **Nina 1** (chumbado; a flag
-`is_platform_listen` na resposta é só leitura, sincronizada pelo rótulo). No
-máximo um telefone com a flag. Webhook público
+Cada telefone tem `role`: `listen` (só espelha), `send` (só envia, padrão)
+ou `both` (ADR-049). Telefones que escutam têm `mirror_sources` (nomes de
+grupo, até 40, sem duplicar ignorando maiúsculas). `GET /api/phones/mirror-sources`
+lista `{name, phone_id, phone_label}` das fontes que a conta enxerga — as
+próprias e as das contas internas (rótulo "Plataforma"). O `phone_id` de um bot
+precisa ser `send` ou `both` (422); virar `listen` um telefone que envia para
+bots → 409. Webhook público
 `POST /api/webhooks/evolution?token=` (segredo `EVOLUTION_WEBHOOK_SECRET`)
-grava `mirror_captures` (texto + `has_media`) e enfileira `mirror_inbox`
-para todo bot ativo. O worker envia no template do bot, com link afiliado e
+só aceita telefone que escuta e grupo da lista dele; grava `mirror_captures`
+(texto + `has_media`) e enfileira `mirror_inbox` para os bots ativos que
+recebem daquele telefone. O worker envia no template do bot, com link afiliado e
 foto da mensagem original (Evolution `getBase64` → `sendMedia`, só memória;
 fallback CDN do produto) — sem citar o grupo de origem.
 
@@ -489,8 +494,6 @@ auditadas; assinaturas nunca mudam permissões, acesso ou envio nesta fase.
 | PATCH | `/tenants/{tenant_id}/subscription` | Campos opcionais `plan_code`, `status`, `price`, `interval`, `current_period_end` (datetime com fuso ou null), `cancel_reason`, `note`; retorna assinatura |
 | GET | `/tenants/{tenant_id}/subscription/events` | Eventos do mais recente ao mais antigo (instante, id); MRR anterior/posterior, status anterior/posterior, tipo, autor e nota |
 | GET | `/metrics?months=12` | `months` (1–120): série mensal; `summary`: MRR, pagantes, novos, churn e ARPA do mês atual |
-| GET | `/mirror/source-groups` | Allowlist da Nina 1: `selected`, `candidates`, `max_selected` (3), `source` (`database`/`env`/`default`) |
-| PUT | `/mirror/source-groups` | `{names: string[]}` (1–3) ou `{reset_to_default: true}`; pending fora da lista → `skipped`; audita |
 | POST | `/mirror/purge` | Zera `mirror_inbox` + `mirror_captures` (reteste); retorna contagens |
 
 Limites aceitam somente `max_bots`, `max_phones`, `max_groups` inteiros >= 0.

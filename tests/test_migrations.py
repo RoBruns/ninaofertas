@@ -410,3 +410,57 @@ def test_0008_downgrade_preserva_telefone_sem_numero(postgres_schema) -> None:
     command.downgrade(config, "0007")
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT number FROM phones WHERE id=:id"), {"id": phone_id}) == f"pending-{phone_id}"
+
+
+def test_0022_papeis_preserva_a_escuta_da_nina1(postgres_schema, monkeypatch) -> None:
+    import json
+
+    monkeypatch.delenv("MIRROR_SOURCE_GROUPS", raising=False)
+    _, engine = postgres_schema
+    config = _config()
+    command.upgrade(config, "0021_coupon_radar_fields")
+    tenant_id, nina, envio, sem_lista, com_lista = (uuid.uuid4() for _ in range(5))
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO tenants (id, name) VALUES (:id, 'Nina')"), {"id": tenant_id})
+        connection.execute(
+            text(
+                "INSERT INTO phones (id, owner_id, label, is_platform_listen) VALUES "
+                "(:nina, :t, 'Nina 1', true), (:envio, :t, 'Nina 2', false)"
+            ),
+            {"nina": nina, "envio": envio, "t": tenant_id},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO platform_settings (key, value) VALUES "
+                "('mirror_source_group_names', CAST(:v AS JSONB))"
+            ),
+            {"v": json.dumps(["MELHORES OFERTAS", "Ofertas da Gio #147"])},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO bots (id, owner_id, name, slug, settings) VALUES "
+                "(:a, :t, 'Casa', 'casa', CAST(:sa AS JSONB)), "
+                "(:b, :t, 'Tech', 'tech', CAST(:sb AS JSONB))"
+            ),
+            {
+                "a": sem_lista,
+                "b": com_lista,
+                "t": tenant_id,
+                "sa": json.dumps({"mirror": {"enabled": True}, "pacing": {"x": 1}}),
+                "sb": json.dumps({"mirror": {"source_group_names": ["Tech do Dia"]}}),
+            },
+        )
+    command.upgrade(config, "0022_phone_roles")
+    with engine.connect() as connection:
+        papeis = dict(connection.execute(text("SELECT label, role FROM phones")).all())
+        assert papeis == {"Nina 1": "listen", "Nina 2": "send"}
+        fontes = connection.scalar(text("SELECT mirror_sources FROM phones WHERE id = :id"), {"id": nina})
+        assert fontes == ["MELHORES OFERTAS", "Ofertas da Gio #147", "Tech do Dia"]
+        settings = dict(connection.execute(text("SELECT slug, settings FROM bots")).all())
+        assert settings["casa"]["mirror"]["source_group_names"] == ["MELHORES OFERTAS", "Ofertas da Gio #147"]
+        assert settings["casa"]["pacing"] == {"x": 1}
+        assert settings["tech"]["mirror"]["source_group_names"] == ["Tech do Dia"]
+        connection.execute(text("UPDATE phones SET role = 'listen'"))
+    command.downgrade(config, "0021_coupon_radar_fields")
+    assert "role" not in {c["name"] for c in inspect(engine).get_columns("phones")}
+    command.upgrade(config, "head")
