@@ -199,15 +199,17 @@ nina-worker (APScheduler) ──────────────── nina-
 - Fase 7b: as vendas do ML entram sem bot; falta atribuir pela etiqueta (`ml_tag`).
 - ML descoberta automática: HTML e `/highlights` bloqueados (ADR-035); envio via
   `content.produtos_meli` + bookmarklet até haver conta de vendedor ou outra fonte.
-- Espelho WhatsApp (ADR-036/047/049): cada telefone tem papel `listen`, `send`
- ou `both`, escolhido no dashboard. Quem escuta tem `mirror_sources` (grupos
- de origem); escuta de conta interna alimenta todas as contas, a de cliente só
- a dele. O bot envia por um telefone `send`/`both` e pode restringir as fontes
- em `mirror.source_group_names` (vazio = todas). `mirror_captures` → `mirror_inbox` por bot →
+- Espelho WhatsApp (ADR-036/047): o telefone com rótulo **Nina 1** é a escuta
+ chumbada. Bot sem `mirror.source_group_names` recebe a allowlist da plataforma
+ (até 3). Lista preenchida escuta só esses canais, mesmo fora dos 3, e não
+ entra na fila dos outros. `mirror_captures` → `mirror_inbox` por bot →
  nicho/afiliado/freio → **template do bot** + foto
  da mensagem original (em memória via Evolution) ou CDN do produto + link
  afiliado (sem prefixo de origem) → envio no phone dele. Em produção:
  `PUBLIC_API_BASE_URL` + `EVOLUTION_WEBHOOK_SECRET` na API e no worker.
+- Produção de Conteúdo (ADR-048): `content_bots` + `content_video_jobs`; worker
+ `content.ciclo` (não misturar com o espelho). Provedores free Agnes/Zhipu +
+ stub; chave cifrada; MP4 em `data/content_videos`; aprovação no dashboard.
 - Amazon: busca pública cai em verificação de robô em datacenter; etiqueta-only.
 - Revisão final de segurança e E2E (fase 14).
 

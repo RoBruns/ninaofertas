@@ -34,6 +34,74 @@ function TenantForm({ onClose, plans }: { onClose: () => void; plans: Plan[] }) 
   </form></Modal>
 }
 
+function MirrorSourcesPanel() {
+  const { showToast } = useToast()
+  const queryClient = useQueryClient()
+  const sources = useQuery({
+    queryKey: ['platform-mirror-sources'],
+    queryFn: async () => {
+      const result = await api.GET('/api/platform/mirror/source-groups')
+      if (!result.data) throw apiFailure(result.error, result.response)
+      return result.data as MirrorSources
+    },
+  })
+  const [selected, setSelected] = useState<string[]>([])
+  useEffect(() => {
+    if (sources.data) setSelected(sources.data.selected.slice(0, sources.data.max_selected))
+  }, [sources.data])
+  const max = sources.data?.max_selected ?? 3
+  const save = useMutation({
+    mutationFn: async () => {
+      const result = await api.PUT('/api/platform/mirror/source-groups', { body: { names: selected, reset_to_default: false } })
+      if (!result.data) throw apiFailure(result.error, result.response)
+      return result.data as MirrorSources
+    },
+    onSuccess: async (data) => {
+      await queryClient.invalidateQueries({ queryKey: ['platform-mirror-sources'] })
+      const skipped = data.pending_skipped ?? 0
+      showToast(skipped > 0 ? `Origens salvas. ${skipped} pendente(s) fora da lista saíram da fila.` : 'Origens da escuta salvas.', 'success')
+    },
+    onError: (error) => showToast(errorMessage(error), 'error'),
+  })
+  const reset = useMutation({
+    mutationFn: async () => {
+      const result = await api.PUT('/api/platform/mirror/source-groups', { body: { names: [], reset_to_default: true } })
+      if (!result.data) throw apiFailure(result.error, result.response)
+      return result.data as MirrorSources
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['platform-mirror-sources'] })
+      showToast('Voltou ao padrão/env da plataforma.', 'success')
+    },
+    onError: (error) => showToast(errorMessage(error), 'error'),
+  })
+  if (sources.isLoading) return <Spinner label="Carregando origens" />
+  if (sources.isError || !sources.data) return <div className="page-error">{errorMessage(sources.error)}</div>
+  const toggleName = (name: string) => {
+    setSelected((current) => {
+      if (current.includes(name)) return current.filter((item) => item !== name)
+      if (current.length >= max) return current
+      return [...current, name]
+    })
+  }
+  return <section className="panel">
+    <h2>Grupos de origem (escuta)</h2>
+    <p>Estes grupos valem para todo bot que não escolheu canais próprios. No máximo {max} — menos origem = fila mais curta e cupom chega a tempo. Um bot com lista na ficha dele escuta só essa lista, mesmo fora destes {max}. Fonte atual: {sources.data.source === 'database' ? 'dashboard' : sources.data.source === 'env' ? 'variável de ambiente' : 'padrão do código'}.</p>
+    <div className="selection-columns"><fieldset><legend>Escolha até {max}</legend>
+      {sources.data.candidates.map((name) => {
+        const checked = selected.includes(name)
+        const blocked = !checked && selected.length >= max
+        return <label className="check" key={name}><input type="checkbox" checked={checked} disabled={blocked || save.isPending} onChange={() => toggleName(name)} />{name}</label>
+      })}
+    </fieldset></div>
+    <p className="muted">{selected.length} / {max} selecionados. Pending dos grupos desmarcados saem da fila ao salvar.</p>
+    <div className="form-actions">
+      <ConfirmButton className="button ghost" question="Voltar ao padrão/env? Pode reabrir todos os grupos do catálogo." onConfirm={() => reset.mutate()}>Restaurar padrão</ConfirmButton>
+      <button className="button primary" disabled={save.isPending || selected.length < 1 || selected.length > max} onClick={() => save.mutate()}>Salvar origens</button>
+    </div>
+  </section>
+}
+
 export function Platform() {
   const { user } = useAuth(), { showToast } = useToast(), queryClient = useQueryClient()
   const [creating, setCreating] = useState(false)

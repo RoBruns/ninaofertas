@@ -389,24 +389,26 @@ it('mantém o erro 422 de risco de ban junto ao campo de ritmo', async () => {
 })
 
 it('marca um canal de origem só deste bot', async () => {
-  mirrorSources = [
-    { name: 'MELHORES OFERTAS', phone_id: 'phone-2', phone_label: 'Escuta 1' },
-    { name: 'Tech do Dia', phone_id: 'phone-2', phone_label: 'Escuta 1' },
-    { name: 'tech do dia', phone_id: 'phone-3', phone_label: 'Escuta 2' },
-  ]
   vi.stubGlobal('fetch', vi.fn(async (request: Request) => {
     const path = new URL(request.url).pathname
     if (path === '/api/bots/bot-1') return json(bot)
     if (path === '/api/niches') return json([])
-    if (path === '/api/phones/mirror-sources') return json(mirrorSources)
+    if (path === '/api/platform/mirror/source-groups') {
+      return json({
+        selected: ['MELHORES OFERTAS'],
+        candidates: ['MELHORES OFERTAS', 'Tech do Dia'],
+        max_selected: 3,
+        source: 'database',
+        pending_skipped: 0,
+      })
+    }
     if (path.endsWith('/runs')) return json({ items: [], total: 0, page: 1, page_size: 25 })
     if (path.endsWith('/health')) return json({ status: 'ok', message: 'Funcionando' })
     return json({ items: [] })
   }))
   render(<Providers><MemoryRouter initialEntries={['/bots/bot-1']}><Routes><Route path="/bots/:id" element={<BotDetail />} /></Routes></MemoryRouter></Providers>)
-  const tech = await screen.findByRole('checkbox', { name: /Tech do Dia/ })
+  const tech = await screen.findByRole('checkbox', { name: 'Tech do Dia' })
   expect(tech).not.toBeChecked()
-  expect(screen.getByText('Escuta 1, Escuta 2')).toBeInTheDocument()
   await userEvent.setup().click(tech)
-  expect(tech).toBeChecked()
+  expect(screen.getByRole('textbox', { name: /Canais deste bot/ })).toHaveValue('Tech do Dia')
 })
