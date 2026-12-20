@@ -654,12 +654,14 @@ def update_bot(
     session.flush()
     if "settings" in changes:
         from core.mirror_sources import allowlist_para_bot, pular_pending_do_bot
-        from core.mirror_webhook import ensure_platform_listen_webhook
+        from core.mirror_webhook import ensure_listen_webhooks
         from loguru import logger
 
         subset = BotSettings.model_validate(bot.settings or {}).mirror.source_group_names
-        skipped = pular_pending_do_bot(session, bot.id, allowlist_para_bot(subset, session))
-        webhook_status = ensure_platform_listen_webhook(session)
+        skipped = pular_pending_do_bot(
+            session, bot.id, allowlist_para_bot(subset, session, bot.owner_id)
+        )
+        webhook_status = ensure_listen_webhooks(session)
         logger.info(
             f"Espelho webhook após salvar bot={bot.slug}: {webhook_status} "
             f"pending_fora={skipped}"

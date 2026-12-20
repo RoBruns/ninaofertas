@@ -214,9 +214,18 @@ def delete_phone(
             select(Bot).where(Bot.owner_id == admin.tenant_id, Bot.phone_id == phone.id).order_by(Bot.name)
         )
     )
-    if bots:
-        names = ", ".join(bot.name for bot in bots)
-        raise APIError(409, "CONFLICT", f"Telefone em uso pelos bots: {names}", {"bots": names})
+    em_uso = [bot for bot in bots if bot.archived_at is None]
+    if em_uso:
+        names = ", ".join(bot.name for bot in em_uso)
+        raise APIError(
+            409,
+            "CONFLICT",
+            f"Telefone em uso pelos bots: {names}. Troque o número de envio deles antes de excluir.",
+            {"bots": names},
+        )
+    # Bot arquivado some da lista, mas o histórico fica; só perde o vínculo.
+    for bot in bots:
+        bot.phone_id = None
     # Grupos do telefone saem junto (bot_groups em cascata). Não bloqueia a exclusão.
     for group in session.scalars(select(Group).where(Group.phone_id == phone.id)):
         session.delete(group)

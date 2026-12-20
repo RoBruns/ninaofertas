@@ -412,7 +412,7 @@ def test_0008_downgrade_preserva_telefone_sem_numero(postgres_schema) -> None:
         assert connection.scalar(text("SELECT number FROM phones WHERE id=:id"), {"id": phone_id}) == f"pending-{phone_id}"
 
 
-def test_0022_papeis_preserva_a_escuta_da_nina1(postgres_schema, monkeypatch) -> None:
+def test_0023_papeis_preserva_a_escuta_da_nina1(postgres_schema, monkeypatch) -> None:
     import json
 
     monkeypatch.delenv("MIRROR_SOURCE_GROUPS", raising=False)
@@ -450,7 +450,7 @@ def test_0022_papeis_preserva_a_escuta_da_nina1(postgres_schema, monkeypatch) ->
                 "sb": json.dumps({"mirror": {"source_group_names": ["Tech do Dia"]}}),
             },
         )
-    command.upgrade(config, "0022_phone_roles")
+    command.upgrade(config, "0023_phone_roles")
     with engine.connect() as connection:
         papeis = dict(connection.execute(text("SELECT label, role FROM phones")).all())
         assert papeis == {"Nina 1": "listen", "Nina 2": "send"}
@@ -461,6 +461,6 @@ def test_0022_papeis_preserva_a_escuta_da_nina1(postgres_schema, monkeypatch) ->
         assert settings["casa"]["pacing"] == {"x": 1}
         assert settings["tech"]["mirror"]["source_group_names"] == ["Tech do Dia"]
         connection.execute(text("UPDATE phones SET role = 'listen'"))
-    command.downgrade(config, "0021_coupon_radar_fields")
+    command.downgrade(config, "0022_content_production")
     assert "role" not in {c["name"] for c in inspect(engine).get_columns("phones")}
     command.upgrade(config, "head")

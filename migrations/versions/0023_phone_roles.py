@@ -14,8 +14,8 @@ import os
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0022_phone_roles"
-down_revision = "0021_coupon_radar_fields"
+revision = "0023_phone_roles"
+down_revision = "0022_content_production"
 branch_labels = None
 depends_on = None
 

@@ -20476,7 +20476,7 @@
       "type": "array",
       "maxItems": 40,
       "title": "Source Group Names",
-      "description": "Canais que só este bot espelha. Vazio = allowlist da plataforma (até 3). Preenchido = só estes nomes, mesmo fora dos 3."
+      "description": "Grupos de origem que este bot espelha, entre as fontes dos telefones de escuta. Vazio = todas as fontes da conta."
      }
     },
     "type": "object",
@@ -23955,6 +23955,30 @@
     "additionalProperties": false,
     "type": "object",
     "title": "UserUpdate"
+   },
+   "MirrorSourceOption": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "phone_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Phone Id"
+     },
+     "phone_label": {
+      "type": "string",
+      "title": "Phone Label"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "phone_id",
+     "phone_label"
+    ],
+    "title": "MirrorSourceOption"
    },
    "ContentBotSettings": {
     "properties": {

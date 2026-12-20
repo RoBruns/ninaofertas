@@ -172,7 +172,7 @@ phones (
   instance_token_ciphertext BYTEA,           -- segredo cifrado com CREDENTIALS_KEY
   instance_token_fingerprint TEXT,           -- 16 primeiros bytes do SHA-256 em hex
   instance_token_updated_at TIMESTAMPTZ,
-  role               TEXT NOT NULL DEFAULT 'send',  -- listen | send | both (0022, ADR-049)
+  role               TEXT NOT NULL DEFAULT 'send',  -- listen | send | both (0023, ADR-049)
   mirror_sources     JSONB NOT NULL DEFAULT '[]',   -- nomes de grupo que este telefone espelha
   is_platform_listen BOOLEAN NOT NULL DEFAULT false,  -- legado: espelha role in (listen, both)
   status             TEXT NOT NULL DEFAULT 'unknown',  -- connected | connecting | disconnected | banned | unknown
