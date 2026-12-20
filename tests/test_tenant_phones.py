@@ -2,6 +2,7 @@
 """Instâncias controladas pela plataforma; Evolution sempre simulada."""
 
 import json
+from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 import httpx
@@ -186,6 +187,55 @@ def test_delete_phone_apaga_grupos_junto(client, session_factory, monkeypatch):
             select(BotGroup).where(BotGroup.bot_id == other_bot_id)
         ) is None
         assert session.get(Bot, other_bot_id) is not None
+
+
+def test_delete_phone_ignora_bot_arquivado_e_barra_bot_em_uso(client, session_factory, monkeypatch):
+    """Bot de teste arquivado não aparece na tela e não pode travar a exclusão."""
+    monkeypatch.setattr(EvolutionClient, "connection_status", lambda *args: "unknown")
+    user = add_user(
+        session_factory, email="del-arquivado@teste.com", role="admin", is_platform_admin=False
+    )
+    phone_id, arquivado_id, ativo_id = uuid4(), uuid4(), uuid4()
+    with session_factory.begin() as session:
+        session.add(Phone(id=phone_id, owner_id=user.tenant_id, label="Velho", number="551100000097"))
+        session.flush()
+        session.add_all(
+            [
+                Bot(
+                    id=arquivado_id,
+                    owner_id=user.tenant_id,
+                    name="Teste antigo",
+                    slug="teste-antigo-del",
+                    status="disabled",
+                    is_test=True,
+                    archived_at=datetime.now(timezone.utc),
+                    phone_id=phone_id,
+                    settings={},
+                ),
+                Bot(
+                    id=ativo_id,
+                    owner_id=user.tenant_id,
+                    name="Produção",
+                    slug="producao-del",
+                    status="paused",
+                    phone_id=phone_id,
+                    settings={},
+                ),
+            ]
+        )
+
+    response = client.delete(f"/api/phones/{phone_id}", headers=headers(user))
+    assert response.status_code == 409
+    assert "Produção" in response.json()["error"]["message"]
+    assert "Teste antigo" not in response.json()["error"]["message"]
+
+    with session_factory.begin() as session:
+        session.get(Bot, ativo_id).phone_id = None
+    assert client.delete(f"/api/phones/{phone_id}", headers=headers(user)).status_code == 204
+    with session_factory() as session:
+        assert session.get(Phone, phone_id) is None
+        arquivado = session.get(Bot, arquivado_id)
+        assert arquivado is not None and arquivado.phone_id is None
 
 
 def test_criacao_sem_qr_preserva_instancia_para_tentar_novamente(

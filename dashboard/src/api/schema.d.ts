@@ -2984,7 +2984,7 @@ export interface components {
             enabled: boolean;
             /**
              * Source Group Names
-             * @description Canais que só este bot espelha. Vazio = allowlist da plataforma (até 3). Preenchido = só estes nomes, mesmo fora dos 3.
+             * @description Grupos de origem que este bot espelha, entre as fontes dos telefones de escuta. Vazio = todas as fontes da conta.
              */
             source_group_names?: string[];
         };
@@ -4309,6 +4309,18 @@ export interface components {
             role?: ("admin" | "operator" | "viewer") | null;
             /** Is Active */
             is_active?: boolean | null;
+        };
+        /** MirrorSourceOption */
+        MirrorSourceOption: {
+            /** Name */
+            name: string;
+            /**
+             * Phone Id
+             * Format: uuid
+             */
+            phone_id: string;
+            /** Phone Label */
+            phone_label: string;
         };
         /** ContentBotSettings */
         ContentBotSettings: {

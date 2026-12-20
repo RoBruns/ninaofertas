@@ -888,7 +888,7 @@ foto do produto; sem foto, não gera. Chave cifrada write-only. MP4 baixado para
 `data/content_videos`. Worker `content.ciclo` separado do `mirror.ciclo`.
 
 ## ADR-047 — Origem do espelho escolhida por bot
-**Data:** 2026-12-14 · **Status:** aceita · **Decisor:** dono
+**Data:** 2026-12-14 · **Status:** substituída em parte pela ADR-049 (escuta e teto de 3) · **Decisor:** dono
 
 O teto de 3 grupos (ADR-043) é a escuta padrão de todo bot sem lista própria.
 Um nicho novo (tech) precisa de canais que não cabem nesses 3, sem despejar
@@ -945,11 +945,11 @@ Decisão:
 - O número do bot precisa ser `send` ou `both`: 422 no `phone_id` e ativação
   bloqueada. Virar `listen` um número que envia para bots → 409.
 - Saem `GET/PUT /api/platform/mirror/source-groups` e `MIRROR_SOURCE_GROUPS`
-  (só a migration 0022 ainda lê, para preservar a lista em produção).
+  (só a migration 0023 ainda lê, para preservar a lista em produção).
 - **Freio anti-ban inalterado**: os tetos seguem por conta; vários números de
   envio da mesma conta dividem o mesmo limite.
 
-A migration 0022 transforma a Nina 1 em `listen` com a allowlist efetiva mais
+A migration 0023 transforma a Nina 1 em `listen` com a allowlist efetiva mais
 as listas próprias dos bots, e grava a allowlist explícita nos bots que não
 tinham lista — o envio do dia do deploy fica igual. `is_platform_listen` segue
 sincronizado com o papel durante a transição.
