@@ -35,12 +35,14 @@ from worker.whatsapp import _media_payload
 from worker.filters import (
     extrair_cupom_mensagem,
     extrair_precos_mensagem,
+    linhas_uteis_espelho,
     mensagem_eh_cupom_espelho,
     pagina_de_cupom,
     passa_filtros_espelho,
     titulo_bate_com_pagina,
     titulo_confirmado,
     titulo_de_vitrine,
+    texto_nicho_espelho,
     titulo_mensagem_espelho,
 )
 from worker.mirror import (
@@ -210,6 +212,56 @@ def test_passa_filtros_espelho_nicho_sem_preco():
     )
     assert not bad
     assert "nicho" in motivo
+
+
+_MSG_GELADEIRA = (
+    "COZINHA MAIS PRÁTICA 💎\n\n"
+    "Geladeira Brastemp Frost Free 375L Inox BRM45\n\n"
+    "Ideal para organizar a cozinha e a casa toda\n"
+    "De: 3.999 | Por: R$2.899 💵\n\n"
+    "Pegar promoção ➡️ https://meli.la/2Vs7mtF\n"
+)
+
+
+def _oferta_espelho(texto: str) -> OfertaCapturada:
+    nome = " ".join(linhas_uteis_espelho(texto))
+    return OfertaCapturada(nome=nome, preco=0.0, loja="mercado_livre", url="https://meli.la/x")
+
+
+def test_nicho_do_espelho_olha_so_o_nome_do_produto():
+    assert texto_nicho_espelho(_MSG_GELADEIRA).startswith("Geladeira Brastemp")
+    filtros = {"palavras_chave": ["cozinha", "panela"]}
+    ok, motivo = passa_filtros_espelho(
+        _oferta_espelho(_MSG_GELADEIRA),
+        filtros,
+        texto_nicho=texto_nicho_espelho(_MSG_GELADEIRA),
+    )
+    assert not ok, "geladeira não pode passar por 'cozinha' na faixa ou na descrição"
+    assert "nicho" in motivo
+
+    ok, motivo = passa_filtros_espelho(
+        _oferta_espelho(_MSG_GELADEIRA),
+        {"palavras_chave": ["geladeira"]},
+        texto_nicho=texto_nicho_espelho(_MSG_GELADEIRA),
+    )
+    assert ok
+    assert motivo == "nicho:geladeira"
+
+
+def test_bloqueio_do_espelho_continua_vendo_a_mensagem_inteira():
+    texto = "Jogo de panelas 5 peças antiaderente\n\nCombina com sua geladeira nova\nhttps://meli.la/x\n"
+    ok, motivo = passa_filtros_espelho(
+        _oferta_espelho(texto),
+        {"palavras_chave": ["panela"], "bloquear_produtos": ["geladeira"]},
+        texto_nicho=texto_nicho_espelho(texto),
+    )
+    assert not ok
+    assert "nicho" not in motivo
+
+
+def test_nicho_cai_para_mensagem_inteira_quando_so_ha_faixa():
+    texto = "COZINHA MAIS PRÁTICA\nhttps://meli.la/x\n"
+    assert "COZINHA" in texto_nicho_espelho(texto)
 
 
 def test_titulo_ignora_faixa_e_usa_o_nome_do_item():

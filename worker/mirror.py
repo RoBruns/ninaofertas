@@ -322,9 +322,14 @@ def processar_pendentes() -> int:
                 # Gio: cupom/resgate vem antes do "Compre aqui" — prioriza a compra.
                 links_ok = ordenar_links_espelho(item.body_text, links_ok)
                 titulo = filters.titulo_mensagem_espelho(item.body_text)
-                # Texto completo das linhas úteis (sem cortar em 200 — o corte
-                # descartava o nome do produto em mensagens longas).
+                # Bloqueios veem a mensagem inteira; o nicho, só o nome do produto
+                # (cupom não tem nome de produto: segue com a mensagem inteira).
                 nome_nicho = " ".join(filters.linhas_uteis_espelho(item.body_text)) or titulo
+                texto_nicho = (
+                    nome_nicho
+                    if filters.mensagem_eh_cupom_espelho(titulo)
+                    else filters.texto_nicho_espelho(item.body_text)
+                )
                 passou_nicho = False
                 motivo_nicho = "fora do nicho do grupo"
                 link_nicho = links_ok[0]
@@ -338,7 +343,7 @@ def processar_pendentes() -> int:
                         categoria="espelho",
                     )
                     ok_nicho, motivo_nicho = filters.passa_filtros_espelho(
-                        oferta_nicho, filtros
+                        oferta_nicho, filtros, texto_nicho=texto_nicho
                     )
                     if ok_nicho:
                         passou_nicho = True
@@ -656,9 +661,16 @@ def processar_pendentes() -> int:
 
                 if enviou_algum:
                     _marcar(item, "done")
+                    palavra = (
+                        motivo_nicho.removeprefix("nicho:")
+                        if motivo_nicho.startswith("nicho:")
+                        else None
+                    )
                     telemetry.registrar_evento(
                         "mirror_sent",
-                        "Oferta espelhada enviada",
+                        f"Oferta espelhada enviada (passou pela palavra: {palavra})"
+                        if palavra
+                        else "Oferta espelhada enviada",
                         bot_id=runtime.id,
                         level="info",
                         detail={
@@ -666,6 +678,8 @@ def processar_pendentes() -> int:
                             "source": item.source_group_name,
                             "has_media": teve_foto,
                             "sku": sku,
+                            "produto": texto_nicho[:200],
+                            "palavra_nicho": palavra,
                         },
                     )
                     processados += 1

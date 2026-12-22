@@ -1,5 +1,15 @@
 # Roadmap de implementação
 
+## Nicho do espelho olha o nome do produto — 2026-12-22
+
+Tirar "geladeira" das palavras-chave não barrava geladeira: o nicho comparava a
+mensagem inteira, então "cozinha" numa faixa ou descrição liberava o item, e
+lista vazia cai no padrão de casa, que inclui geladeira. Agora o nicho compara
+só o nome do produto (`texto_nicho_espelho`; mensagem inteira se só houver
+faixa ou se for cupom). Bloqueios continuam vendo a mensagem inteira. O evento
+`mirror_sent` diz qual palavra liberou a oferta. Ficha do bot explica que
+barrar um produto é em "Bloquear produtos". **Pendente:** rodar a suíte Python.
+
 ## Telefones com papel: espelha, envia ou os dois — 2026-12-18
 
 Depois do banimento do número de envio. Cada telefone tem papel escolhido no
