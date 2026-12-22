@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import type { ReactNode } from 'react'
@@ -10,6 +10,7 @@ import { AuthContext, type AuthContextValue } from '../auth/AuthContext'
 import { ToastProvider } from '../components/Toast'
 import { BotDetail } from './BotDetail'
 import { Bots } from './Bots'
+import { Logs } from './Logs'
 import { PhonesGroups } from './PhonesGroups'
 
 const admin: User = { tenant: { id: 'tenant-1', name: 'Opera\u00e7\u00e3o Nina', is_internal: true }, is_platform_admin: true, id: 'user-1', email: 'admin@nina.test', name: 'Admin', role: 'admin', is_active: true, last_login_at: null, created_at: '2026-09-23T10:00:00Z' }
@@ -90,28 +91,53 @@ it('explica indisponibilidade do servidor ao conectar', async () => {
   expect(await screen.findByText('Servidor do WhatsApp indisponível, tente de novo')).toBeInTheDocument()
 })
 
-it('pagina o histórico de execuções do bot', async () => {
+it('mostra e pagina o histórico de execuções nos logs filtrados pelo bot', async () => {
   const urls: URL[] = []
   vi.stubGlobal('fetch', vi.fn(async (request: Request) => {
     const url = new URL(request.url); urls.push(url)
-    if (url.pathname === '/api/bots/bot-1') return json(bot)
-    if (url.pathname === '/api/niches') return json([])
-    if (url.pathname === '/api/phones/mirror-sources') return json([])
+    if (url.pathname === '/api/bots') return json({ items: [bot], total: 1, page: 1, page_size: 200 })
     if (url.pathname.endsWith('/runs')) {
       const page = Number(url.searchParams.get('page'))
       return json({ items: [{ id: page, started_at: '2026-10-13T12:00:00Z', kind: `Execução ${page}`, status: 'success', offers_found: 1, offers_sent: 1 }], total: 26, page, page_size: 25 })
     }
-    if (url.pathname.endsWith('/health')) return json({ status: 'ok', message: 'Funcionando' })
+    return json({ items: [], total: 0, page: 1, page_size: 25 })
+  }))
+  render(<Providers><MemoryRouter initialEntries={['/logs?bot=bot-1']}><Logs /></MemoryRouter></Providers>)
+  expect(await screen.findByText('Execução 1')).toBeInTheDocument()
+  expect(urls.some((url) => url.pathname === '/api/events' && url.searchParams.get('bot_id') === 'bot-1')).toBe(true)
+  const runs = within(screen.getByRole('heading', { name: 'Histórico de execuções' }).closest('section')!)
+  await userEvent.setup().click(runs.getByRole('button', { name: 'Próxima' }))
+  expect(await screen.findByText('Execução 2')).toBeInTheDocument()
+  expect(runs.getByRole('button', { name: 'Próxima' })).toBeDisabled()
+  expect(urls.filter(url => url.pathname.endsWith('/runs')).at(-1)?.searchParams.get('page')).toBe('2')
+})
+
+it('logs sem bot escolhido não mostram histórico de execuções', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (request: Request) => {
+    const path = new URL(request.url).pathname
+    if (path === '/api/bots') return json({ items: [bot], total: 1, page: 1, page_size: 200 })
+    return json({ items: [], total: 0, page: 1, page_size: 25 })
+  }))
+  render(<Providers><MemoryRouter initialEntries={['/logs']}><Logs /></MemoryRouter></Providers>)
+  expect(await screen.findByRole('heading', { name: 'Logs técnicos' })).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Histórico de execuções' })).not.toBeInTheDocument()
+})
+
+it('ficha do bot leva aos logs do bot e a lista tem a engrenagem de configurar', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (request: Request) => {
+    const path = new URL(request.url).pathname
+    if (path === '/api/bots/bot-1') return json(bot)
+    if (path === '/api/bots') return json({ items: [bot], total: 1, page: 1, page_size: 100 })
+    if (path === '/api/niches' || path === '/api/phones/mirror-sources') return json([])
+    if (path.endsWith('/health')) return json({ status: 'ok', message: 'Funcionando' })
     return json({ items: [] })
   }))
-  render(<Providers><MemoryRouter initialEntries={['/bots/bot-1']}><Routes><Route path="/bots/:id" element={<BotDetail />} /></Routes></MemoryRouter></Providers>)
-  expect(await screen.findByText('Execução 1')).toBeInTheDocument()
-  await userEvent.setup().click(screen.getByRole('button', { name: 'Próxima' }))
-  expect(await screen.findByText('Execução 2')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Próxima' })).toBeDisabled()
-  expect(urls.filter(url => url.pathname.endsWith('/runs')).at(-1)?.searchParams.get('page')).toBe('2')
-  await userEvent.setup().click(screen.getByRole('button', { name: 'Anterior' }))
-  expect(await screen.findByText('Execução 1')).toBeInTheDocument()
+  const { unmount } = render(<Providers><MemoryRouter initialEntries={['/bots/bot-1']}><Routes><Route path="/bots/:id" element={<BotDetail />} /></Routes></MemoryRouter></Providers>)
+  expect(await screen.findByRole('link', { name: 'Logs' })).toHaveAttribute('href', '/logs?bot=bot-1')
+  expect(screen.queryByRole('heading', { name: 'Histórico de execuções' })).not.toBeInTheDocument()
+  unmount()
+  render(<Providers><MemoryRouter><Bots /></MemoryRouter></Providers>)
+  expect(await screen.findByRole('link', { name: 'Configurar Bot Casa' })).toHaveAttribute('href', '/bots/bot-1')
 })
 
 it('mostra o aviso de grupo somente-admins', async () => {
@@ -238,38 +264,89 @@ it('coloca a Amazon na frente quando a prioridade da loja é Amazon', async () =
   expect(saved).toMatchObject({ settings: { filters: { prioridade_loja: 'amazon' } } })
 })
 
-it('permite colar links de cupom ML com espaços no título', async () => {
-  const user = userEvent.setup()
-  let saved: unknown
+const shopee = { id: 'acc-shopee', label: 'Shopee Nina', platform: { id: 1, slug: 'shopee', name: 'Shopee' } }
+const meli = { id: 'acc-meli', label: 'ML Nina', platform: { id: 2, slug: 'mercadolivre', name: 'Mercado Livre' } }
+
+function stubBotDetail(botValue: Bot, onSave: (body: unknown) => void, accounts: unknown[] = []) {
   vi.stubGlobal('fetch', vi.fn(async (request: Request) => {
     const path = new URL(request.url).pathname
-    if (request.method === 'PATCH') { saved = await request.json(); return json(bot) }
-    if (path === '/api/bots/bot-1') return json(bot)
+    if (request.method === 'PATCH') { onSave(await request.json()); return json(botValue) }
+    if (request.method === 'PUT') return json({ ...botValue })
+    if (path === '/api/bots/bot-1') return json(botValue)
     if (path === '/api/niches') return json([])
     if (path === '/api/phones/mirror-sources') return json(mirrorSources)
     if (path === '/api/phones') return json({ items: [phone] })
     if (path === '/api/groups') return json({ items: [group] })
-    if (path === '/api/accounts' || path.endsWith('/runs') || path.endsWith('/config-backups')) return json({ items: [] })
+    if (path === '/api/accounts') return json({ items: accounts })
+    if (path.endsWith('/config-backups')) return json({ items: [] })
     return json({ status: 'ok', message: 'Funcionando', credential_issues: [], group_issues: [] })
   }))
+}
+
+it('salvar preserva cupons, fila e termos do ML que saíram da tela', async () => {
+  const user = userEvent.setup()
+  let saved: unknown
+  const cupom = { url: 'https://meli.la/abc', titulo: '30% OFF', codigo: 'HOJE' }
+  const produto = { url: 'https://www.mercadolivre.com.br/p/MLB1', titulo: 'Panela', preco: 89.9 }
+  const botMeli = { ...bot, settings: { ...bot.settings, filters: { ...bot.settings.filters, termos_busca: ['panela antiaderente'], categorias_meli: ['MLB1574'] }, content: { ...bot.settings.content, cupons_meli: [cupom], produtos_meli: [produto] } } } as Bot
+  stubBotDetail(botMeli, (body) => { saved = body })
   render(<Providers><MemoryRouter initialEntries={['/bots/bot-1']}><Routes><Route path="/bots/:id" element={<BotDetail />} /></Routes></MemoryRouter></Providers>)
-  const campo = await screen.findByLabelText(/Links de cupom do Mercado Livre/i)
-  const linha = 'https://lista.mercadolivre.com.br/_Container_14548284?coupon_campaign_id=14548284 | 30% OFF em LIQUIDA'
-  await user.clear(campo)
-  await user.type(campo, linha)
-  expect(campo).toHaveValue(linha)
+  await screen.findByRole('heading', { name: 'Bot Casa' })
+  expect(screen.queryByText(/Links de cupom/i)).not.toBeInTheDocument()
+  expect(screen.queryByText(/Fila de produtos/i)).not.toBeInTheDocument()
+  expect(screen.queryByText(/Termos de busca/i)).not.toBeInTheDocument()
+  expect(screen.queryByText(/Categorias Mercado Livre/i)).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Salvar alterações' }))
   expect(await screen.findByText('Bot salvo.')).toBeInTheDocument()
-  expect(saved).toMatchObject({
-    settings: {
-      content: {
-        cupons_meli: [{
-          url: 'https://lista.mercadolivre.com.br/_Container_14548284?coupon_campaign_id=14548284',
-          titulo: '30% OFF em LIQUIDA',
-        }],
-      },
-    },
-  })
+  expect(saved).toMatchObject({ settings: { filters: { termos_busca: ['panela antiaderente'], categorias_meli: ['MLB1574'] }, content: { cupons_meli: [cupom], produtos_meli: [produto] } } })
+})
+
+it('palavras viram chips com Enter e saem com Backspace', async () => {
+  const user = userEvent.setup()
+  let saved: unknown
+  stubBotDetail(bot, (body) => { saved = body })
+  render(<Providers><MemoryRouter initialEntries={['/bots/bot-1']}><Routes><Route path="/bots/:id" element={<BotDetail />} /></Routes></MemoryRouter></Providers>)
+  const input = await screen.findByRole('textbox', { name: 'Bloquear produtos' })
+  await user.type(input, 'geladeira{Enter}fogão,pneu{Enter}')
+  expect(screen.getByRole('button', { name: 'Remover geladeira' })).toBeInTheDocument()
+  await user.type(input, '{Backspace}')
+  expect(screen.queryByRole('button', { name: 'Remover pneu' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Salvar alterações' }))
+  expect(await screen.findByText('Bot salvo.')).toBeInTheDocument()
+  expect(saved).toMatchObject({ settings: { filters: { bloquear_produtos: ['geladeira', 'fogão'] } } })
+})
+
+it('lojas são botões das contas do bot; todas ligadas grava lista vazia', async () => {
+  const user = userEvent.setup()
+  const saves: unknown[] = []
+  stubBotDetail({ ...bot, account_ids: ['acc-shopee', 'acc-meli'] }, (body) => { saves.push(body) }, [shopee, meli])
+  render(<Providers><MemoryRouter initialEntries={['/bots/bot-1']}><Routes><Route path="/bots/:id" element={<BotDetail />} /></Routes></MemoryRouter></Providers>)
+  const shopeeToggle = await screen.findByRole('button', { name: 'Shopee', pressed: true })
+  expect(screen.getByRole('button', { name: 'Mercado Livre', pressed: true })).toBeInTheDocument()
+  await user.click(shopeeToggle)
+  expect(screen.getByRole('button', { name: 'Shopee', pressed: false })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Mercado Livre' }))
+  expect(screen.getByRole('button', { name: 'Mercado Livre', pressed: true })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Salvar alterações' }))
+  expect(await screen.findByText('Bot salvo.')).toBeInTheDocument()
+  expect(saves.at(-1)).toMatchObject({ settings: { filters: { lojas: ['Mercado Livre'] } } })
+  await user.click(screen.getByRole('button', { name: 'Shopee' }))
+  await user.click(screen.getByRole('button', { name: 'Salvar alterações' }))
+  await waitFor(() => expect(saves).toHaveLength(2))
+  expect(saves.at(-1)).toMatchObject({ settings: { filters: { lojas: [] } } })
+})
+
+it('contas de afiliado são lista selecionável com busca e contador', async () => {
+  const user = userEvent.setup()
+  const many = Array.from({ length: 7 }, (_, index) => ({ ...shopee, id: `acc-${index}`, label: `Conta ${index}` }))
+  stubBotDetail({ ...bot, account_ids: ['acc-1'] }, () => {}, many)
+  render(<Providers><MemoryRouter initialEntries={['/bots/bot-1']}><Routes><Route path="/bots/:id" element={<BotDetail />} /></Routes></MemoryRouter></Providers>)
+  const list = within(await screen.findByRole('group', { name: 'Contas de afiliado' }))
+  expect(await list.findByText('1 de 7')).toBeInTheDocument()
+  await user.type(list.getByRole('textbox', { name: 'Buscar em Contas de afiliado' }), 'conta 3')
+  expect(list.getAllByRole('checkbox')).toHaveLength(1)
+  await user.click(list.getByRole('checkbox'))
+  expect(list.getByText('2 de 7')).toBeInTheDocument()
 })
 
 it('permite ligar envio de cupons e alterar o intervalo', async () => {

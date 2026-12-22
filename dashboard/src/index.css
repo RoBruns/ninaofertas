@@ -285,7 +285,7 @@ textarea, select { font: inherit; }
 .wide { grid-column: 1 / -1; }
 .field { display: grid; gap: .35rem; align-content: start; font-size: .86rem; font-weight: 600; }
 .field > span:first-child { color: var(--text); }
-.field input, .field textarea, .field select, .config-row input, .tag-entry input, .login-panel input,
+.field input, .field textarea, .field select, .config-row input, .login-panel input,
 .filter-field select, .filter-field input, .inline-form select, .inline-form input:not([type="file"]) {
   width: 100%; min-height: 40px; padding: .5rem .75rem; border: 1px solid var(--line-strong); border-radius: var(--r-control);
   color: var(--text); background: var(--surface); font-weight: 400; outline: none; transition: border-color .12s ease, box-shadow .12s ease;
@@ -295,7 +295,7 @@ select, .field select, .filter-field select, .inline-form select {
   background-position: right .6rem center; background-size: 16px;
 }
 .field textarea { min-height: 110px; resize: vertical; line-height: 1.5; }
-.field input:focus, .field textarea:focus, .field select:focus, .config-row input:focus, .tag-entry input:focus, .login-panel input:focus,
+.field input:focus, .field textarea:focus, .field select:focus, .config-row input:focus, .login-panel input:focus,
 .filter-field select:focus, .filter-field input:focus, .inline-form select:focus, .inline-form input:focus {
   border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tag) 55%, transparent);
 }
@@ -313,10 +313,35 @@ select, .field select, .filter-field select, .inline-form select {
 .tag { display: inline-flex; align-items: center; gap: .3rem; padding: .22rem .35rem .22rem .6rem; border-radius: 6px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); font-size: .82rem; font-weight: 500; }
 .tag button { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; color: var(--muted); background: none; }
 .tag button:hover { color: var(--red-ink); background: var(--red-soft); }
-.tag-entry { display: flex; gap: .5rem; }
-.tag-entry input { flex: 1; }
+.tag button svg { width: 13px; height: 13px; }
 .tag-field { margin-top: 1rem; }
-.selection-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.chip-input { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; min-height: 40px; padding: .3rem .4rem; border: 1px solid var(--line-strong); border-radius: var(--r-control); background: var(--surface); cursor: text; }
+.chip-input:focus-within { border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tag) 55%, transparent); }
+.chip-input.read-only { background: var(--surface-2); cursor: default; }
+.field .chip-input input { flex: 1; min-width: 9rem; min-height: 28px; padding: 0 .3rem; border: 0; box-shadow: none; background: transparent; }
+.field .chip-input input:focus { box-shadow: none; }
+.select-list { display: grid; align-content: start; gap: .5rem; padding: .8rem .9rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.select-list-head { display: flex; align-items: baseline; gap: .6rem; }
+.select-list-head strong { font-size: .9rem; }
+.select-list-count { color: var(--muted); font-size: .8rem; white-space: nowrap; }
+.select-list-head .link-button { white-space: nowrap; }
+.select-list-head .link-button { margin-left: auto; font-size: .8rem; }
+.select-list-search { position: relative; display: block; }
+.select-list-search svg { position: absolute; top: 50%; left: .6rem; width: 15px; height: 15px; color: var(--muted); transform: translateY(-50%); }
+.select-list-search input { width: 100%; min-height: 34px; padding: .3rem .6rem .3rem 2rem; border: 1px solid var(--line-strong); border-radius: var(--r-control); color: var(--text); background: var(--surface); font: inherit; font-size: .86rem; }
+.select-list ul { display: grid; gap: .15rem; max-height: 15rem; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.select-list li label { display: flex; align-items: center; gap: .6rem; padding: .4rem .5rem; border-radius: 7px; font-size: .88rem; cursor: pointer; }
+.select-list li label:hover { background: var(--surface-2); }
+.select-list li label.selected { background: var(--blue-soft); }
+.select-list li input { width: 16px; height: 16px; accent-color: var(--ink); }
+.select-list li small { margin-left: auto; color: var(--muted); font-size: .78rem; text-align: right; }
+.select-list-empty { padding: .4rem .5rem; color: var(--muted); font-size: .86rem; }
+.store-toggles { display: flex; flex-wrap: wrap; gap: .5rem; }
+.store-toggle { display: inline-flex; align-items: center; gap: .45rem; padding: .4rem .8rem; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--muted); background: var(--surface); font: inherit; font-size: .86rem; font-weight: 600; cursor: pointer; }
+.store-toggle::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
+.store-toggle[aria-pressed="true"] { border-color: var(--green-ink); color: var(--green-ink); background: var(--green-soft); }
+.store-toggle[aria-pressed="true"]::before { background: var(--green-ink); }
+.store-toggle:disabled { cursor: default; opacity: .7; }.selection-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .selection-columns fieldset { display: grid; align-content: start; gap: .7rem; margin: 0; padding: .9rem 1rem 1rem; border: 1px solid var(--line); border-radius: 10px; }
 .selection-columns legend { padding: 0 .35rem; font-weight: 650; }
 .role-picker { display: grid; gap: .6rem; margin: 0; padding: 0; border: 0; }

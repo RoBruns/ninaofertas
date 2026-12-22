@@ -1,5 +1,16 @@
 # Roadmap de implementação
 
+## Ficha do bot repaginada — 2026-12-22
+
+Engrenagem na lista de bots. Grupos de destino, contas de afiliado e grupos de
+origem do espelho viram uma lista selecionável só (busca, contador, marcar
+todos). Palavras viram chips (Enter, vírgula ou sair do campo adiciona;
+Backspace apaga). Lojas viram botões das lojas das contas do bot (todas
+ligadas = lista vazia = todas). Saíram da tela termos de busca, categorias ML,
+links de cupom ML e fila de produtos ML — os dados continuam salvos e o
+worker não mudou. Histórico de execuções foi para Logs (`/logs?bot=<id>`),
+com botão na ficha. Menos texto explicativo.
+
 ## Nicho do espelho olha o nome do produto — 2026-12-22
 
 Tirar "geladeira" das palavras-chave não barrava geladeira: o nicho comparava a
