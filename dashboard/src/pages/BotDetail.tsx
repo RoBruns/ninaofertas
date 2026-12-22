@@ -46,12 +46,12 @@ const mirrorTagFields: ReadonlyArray<TagField> = [
   {
     key: 'palavras_chave',
     label: 'Nicho (palavras-chave)',
-    hint: 'Basta um termo aparecer na mensagem. Ignora acento; a partir de 4 letras aceita plural (panela → panelas). Vazio usa o foco casa padrão.',
+    hint: 'A oferta passa se o nome do produto tiver um destes termos. Ignora acento; a partir de 4 letras aceita plural (panela → panelas). Vazio usa a lista padrão de casa (que inclui geladeira, fogão, panela…).',
   },
   {
     key: 'bloquear_produtos',
     label: 'Bloquear produtos',
-    hint: 'Fora do foco. Vazio usa a lista automotiva padrão.',
+    hint: 'Nunca envia se a mensagem tiver um destes termos — é aqui que se barra "geladeira". Vazio usa a lista automotiva padrão.',
   },
   {
     key: 'bloquear_termos',

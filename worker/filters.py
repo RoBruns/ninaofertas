@@ -523,13 +523,20 @@ def passa_nos_filtros(oferta: OfertaCapturada, filtros: dict) -> tuple[bool, str
     return True, ""
 
 
-def passa_filtros_espelho(oferta: OfertaCapturada, filtros: dict) -> tuple[bool, str]:
+def passa_filtros_espelho(
+    oferta: OfertaCapturada, filtros: dict, *, texto_nicho: str | None = None
+) -> tuple[bool, str]:
     """Gate do espelho: bloqueios, lojas e nicho — sem preço/desconto/vendas.
 
     Mensagens de WhatsApp raramente trazem preço estruturado; exigir os tetos
     do scraper descartaria quase tudo. Nicho usa palavras_chave / termos_peca
     ou o foco casa padrão (mesmo implícito do ciclo normal).
+
+    Bloqueios olham `oferta.nome` (mensagem inteira); o nicho olha só
+    `texto_nicho` (nome do produto), senão "cozinha" numa linha qualquer
+    libera uma geladeira.
     """
+    alvo_nicho = texto_nicho or oferta.nome
     if _fora_do_foco(oferta.nome, filtros):
         return False, "produto fora do foco do grupo"
     if filtros.get("nicho") == "auto" and not _bomba_dagua_ok_no_auto(oferta.nome):
@@ -547,14 +554,14 @@ def passa_filtros_espelho(oferta: OfertaCapturada, filtros: dict) -> tuple[bool,
         or list(_FOCO_CASA_PADRAO)
     )
     if termos_nicho:
-        casou = _contem_alguma(oferta.nome, termos_nicho)
+        casou = _contem_alguma(alvo_nicho, termos_nicho)
         if not casou:
-            n = oferta.nome.lower().replace("á", "a")
+            n = alvo_nicho.lower().replace("á", "a")
             bomba_auto = (
                 filtros.get("nicho") == "auto"
                 and "bomba" in n
                 and "agua" in n
-                and _bomba_dagua_ok_no_auto(oferta.nome)
+                and _bomba_dagua_ok_no_auto(alvo_nicho)
             )
             if not bomba_auto:
                 return False, "fora do nicho do grupo (nenhum termo casou)"
@@ -744,6 +751,19 @@ def titulo_mensagem_espelho(texto: str) -> str:
     limpo = re.sub(r"https?://\S+", " ", _normalizar_espacos_espelho(texto))
     t = " ".join(limpo.split()).strip()
     return (t or "oferta espelhada")[:200]
+
+
+def texto_nicho_espelho(texto: str) -> str:
+    """Nome do produto para o filtro de nicho.
+
+    Só quando nenhuma linha serve de nome (tudo faixa ou vitrine) cai para as
+    linhas úteis inteiras — melhor que descartar a oferta.
+    """
+    linhas = linhas_uteis_espelho(texto)
+    for linha in linhas:
+        if not _linha_slogan(linha) and not titulo_de_vitrine(linha):
+            return linha
+    return " ".join(linhas) or titulo_mensagem_espelho(texto)
 
 
 def _tokens_titulo(texto: str) -> set[str]:
