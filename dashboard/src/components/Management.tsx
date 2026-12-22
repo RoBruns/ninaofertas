@@ -218,8 +218,7 @@ export function TagsInput({
   return (
     <div className="field tag-field">
       <span>{label}</span>
-      {hint && <small className="muted">{hint}</small>}
-      <div className="tags">
+      <div className={`chip-input ${readOnly ? 'read-only' : ''}`}>
         {value.map((item) => (
           <span className="tag" key={item}>
             {item}
@@ -234,28 +233,29 @@ export function TagsInput({
             )}
           </span>
         ))}
-      </div>
-      {!readOnly && (
-        <div className="tag-entry">
+        {!readOnly && (
           <input
+            aria-label={label}
             value={draft}
+            placeholder={value.length ? '' : 'Digite e tecle Enter'}
             onChange={(event) => {
               setDraft(event.target.value)
               if (rejectHint) setRejectHint('')
             }}
+            onBlur={add}
             onKeyDown={(event) => {
               if (event.key === 'Enter' || event.key === ',') {
                 event.preventDefault()
                 add()
+              } else if (event.key === 'Backspace' && !draft && value.length) {
+                onChange(value.slice(0, -1))
               }
             }}
           />
-          <button className="button ghost" type="button" onClick={add}>
-            Adicionar
-          </button>
-        </div>
-      )}
-      {rejectHint && <small className="field-error">{rejectHint}</small>}
+        )}
+        {readOnly && !value.length && <span className="muted">—</span>}
+      </div>
+      {rejectHint ? <small className="field-error">{rejectHint}</small> : hint && <small className="muted">{hint}</small>}
     </div>
   )
 }

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Copy, Pause, Play, Power } from 'lucide-react'
+import { ArrowLeft, Copy, Pause, Play, Power, ScrollText } from 'lucide-react'
 import type { components } from '../api/schema'
 import { api, apiFailure, ApiError } from '../api/client'
 import { defaultSettings, errorMessage, type Account, type BotSettings, type Group, type Niche, type Phone } from '../api/management'
@@ -12,12 +12,7 @@ import { Menu } from '../components/Menu'
 import { Spinner } from '../components/Spinner'
 import { useToast } from '../components/useToast'
 import { TestBotConfig } from '../components/TestBotConfig'
-import { parseCuponsMeli, serializeCuponsMeli } from '../lib/cuponsMeli'
-import {
-  parseProdutosMeli,
-  produtosMeliBookmarkletHref,
-  serializeProdutosMeli,
-} from '../lib/produtosMeli'
+import { SelectList } from '../components/SelectList'
 import { healthText } from '../lib/format'
 import { renderMessagePreview } from '../lib/messagePreview'
 import { WhatsAppText } from '../components/WhatsAppText'
@@ -45,13 +40,13 @@ type TagField = Readonly<{
 const mirrorTagFields: ReadonlyArray<TagField> = [
   {
     key: 'palavras_chave',
-    label: 'Nicho (palavras-chave)',
-    hint: 'A oferta passa se o nome do produto tiver um destes termos. Ignora acento; a partir de 4 letras aceita plural (panela → panelas). Vazio usa a lista padrão de casa (que inclui geladeira, fogão, panela…).',
+    label: 'Palavras-chave',
+    hint: 'Passa se o nome do produto tiver uma delas. Vazio usa a lista padrão de casa, que inclui geladeira e fogão.',
   },
   {
     key: 'bloquear_produtos',
     label: 'Bloquear produtos',
-    hint: 'Nunca envia se a mensagem tiver um destes termos — é aqui que se barra "geladeira". Vazio usa a lista automotiva padrão.',
+    hint: 'Nunca envia o que tiver estes termos. É aqui que se barra "geladeira".',
   },
   {
     key: 'bloquear_termos',
@@ -61,20 +56,44 @@ const mirrorTagFields: ReadonlyArray<TagField> = [
   {
     key: 'excecoes_bloqueio',
     label: 'Exceções de bloqueio',
-    hint: 'Passa mesmo com termo bloqueado (ex.: colecionáveis).',
-  },
-  {
-    key: 'lojas',
-    label: 'Lojas',
-    hint: 'Vazio = todas as lojas com conta de afiliado no bot.',
-    minLen: 1,
+    hint: 'Passa mesmo com termo bloqueado.',
   },
 ]
 
-const scraperTagFields: ReadonlyArray<TagField> = [
-  { key: 'termos_busca', label: 'Termos de busca', hint: 'Pesquisa automática na Shopee e no Mercado Livre.' },
-  { key: 'categorias_meli', label: 'Categorias Mercado Livre', hint: 'Categorias varridas pela busca automática.', minLen: 1 },
-]
+const chave = (name: string) => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR')
+
+const LOJA_DA_PLATAFORMA: Readonly<Record<string, string>> = {
+  mercadolivre: 'Mercado Livre',
+  shopee: 'Shopee',
+  amazon: 'Amazon',
+  magalu: 'Magalu',
+}
+
+function LojasDoBot({ stores, value, disabled, onChange }: Readonly<{
+  stores: string[]
+  value: string[]
+  disabled: boolean
+  onChange: (next: string[]) => void
+}>) {
+  const all = [...stores, ...value.filter((loja) => !stores.some((store) => chave(store) === chave(loja)))]
+  const on = (loja: string) => value.length === 0 || value.some((item) => chave(item) === chave(loja))
+  const toggle = (loja: string) => {
+    const current = all.filter(on)
+    const next = on(loja) ? current.filter((item) => chave(item) !== chave(loja)) : [...current, loja]
+    if (next.length === 0) return
+    onChange(all.every((item) => next.some((n) => chave(n) === chave(item))) ? [] : next)
+  }
+  return (
+    <div className="field tag-field">
+      <span>Lojas</span>
+      {all.length === 0 ? <small className="muted">Marque uma conta de afiliado em Envio.</small> : (
+        <div className="store-toggles">
+          {all.map((loja) => <button type="button" className="store-toggle" key={loja} aria-pressed={on(loja)} disabled={disabled} onClick={() => toggle(loja)}>{loja}</button>)}
+        </div>
+      )}
+    </div>
+  )
+}
 
 function editableSettings(source: components['schemas']['BotSettings']): BotSettings {
   return {
@@ -91,9 +110,6 @@ function editableSettings(source: components['schemas']['BotSettings']): BotSett
     },
   }
 }
-
-const chave = (name: string) => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR')
-
 function EspelhoDoBot({
   isAdmin,
   names,
@@ -117,37 +133,25 @@ function EspelhoDoBot({
     if (current) current.phones.push(item.phone_label)
     else options.set(chave(item.name), { name: item.name, phones: [item.phone_label] })
   }
-  const selected = new Set(names.map(chave))
   const orphans = names.filter((name) => !options.has(chave(name)))
-  const toggle = (name: string) => {
-    onChange(selected.has(chave(name)) ? names.filter((item) => chave(item) !== chave(name)) : [...names, name])
-  }
+  const items = [
+    ...[...options.values()].map((option) => ({ id: option.name, label: option.name, detail: [...new Set(option.phones)].join(', ') })),
+    ...orphans.map((name) => ({ id: name, label: name, warning: 'Nenhum número escuta' })),
+  ]
+  const selected = names.map((name) => options.get(chave(name))?.name ?? name)
   return (
     <section className="panel">
       <h2>De onde vêm as ofertas</h2>
-      <p>Grupos lidos pelos números que espelham. Nada marcado = todos. O nicho abaixo ainda descarta o que não combina.</p>
-      {sources.isLoading && <Spinner label="Carregando grupos de origem" />}
-      {!sources.isLoading && options.size === 0 && (
-        <p className="muted">Nenhum grupo de origem. Em <Link to="/telefones">Telefones</Link>, marque um número como “Só espelha” e escolha os grupos dele.</p>
-      )}
-      {(options.size > 0 || orphans.length > 0) && (
-        <fieldset className="source-list">
-          <legend>Grupos de origem</legend>
-          {[...options.values()].map((option) => (
-            <label className="check" key={option.name}>
-              <input type="checkbox" disabled={!isAdmin} checked={selected.has(chave(option.name))} onChange={() => toggle(option.name)} />
-              {option.name}
-              <small>{[...new Set(option.phones)].join(', ')}</small>
-            </label>
-          ))}
-          {orphans.map((name) => (
-            <label className="check" key={name}>
-              <input type="checkbox" disabled={!isAdmin} checked onChange={() => toggle(name)} />
-              {name}
-              <small className="field-error">Nenhum número escuta este grupo</small>
-            </label>
-          ))}
-        </fieldset>
+      {sources.isLoading ? <Spinner label="Carregando grupos de origem" /> : (
+        <SelectList
+          label="Grupos de origem"
+          items={items}
+          selected={selected}
+          onChange={onChange}
+          disabled={!isAdmin}
+          noneLabel="Todos"
+          empty={<>Nenhum grupo de origem. Configure em <Link to="/telefones">Telefones</Link>.</>}
+        />
       )}
     </section>
   )
@@ -170,8 +174,6 @@ export function BotDetail() {
   const phones = useQuery({ queryKey: ['phones'], queryFn: async () => { const result = await api.GET('/api/phones', { params: { query: { page: 1, page_size: 100 } } }); if (!result.data) throw apiFailure(result.error, result.response); return result.data.items } })
   const groups = useQuery({ queryKey: ['groups'], queryFn: async () => { const result = await api.GET('/api/groups', { params: { query: { page: 1, page_size: 200 } } }); if (!result.data) throw apiFailure(result.error, result.response); return result.data.items } })
   const accounts = useQuery({ queryKey: ['accounts'], queryFn: async () => { const result = await api.GET('/api/accounts', { params: { query: { page: 1, page_size: 200 } } }); if (!result.data) throw apiFailure(result.error, result.response); return result.data.items } })
-  const [runsPage, setRunsPage] = useState(1)
-  const runs = useQuery({ queryKey: ['bot-runs', id, runsPage], queryFn: async () => { const result = await api.GET('/api/bots/{bot_id}/runs', { params: { path: { bot_id: id }, query: { page: runsPage, page_size: 25 } } }); if (!result.data) throw apiFailure(result.error, result.response); return result.data }, refetchInterval: 30_000 })
   const health = useQuery({ queryKey: ['bot-health', id], queryFn: async () => { const result = await api.GET('/api/bots/{bot_id}/health', { params: { path: { bot_id: id } } }); if (!result.data) throw apiFailure(result.error, result.response); return result.data }, refetchInterval: 30_000 })
   const [name, setName] = useState('')
   const [slug, setSlug] = useState('')
@@ -183,41 +185,29 @@ export function BotDetail() {
   const [accountIds, setAccountIds] = useState<string[]>([])
   const [fields, setFields] = useState<Readonly<Record<string, string>>>({})
   const [pacingError, setPacingError] = useState('')
-  const [cuponsMeliDraft, setCuponsMeliDraft] = useState('')
-  const [produtosMeliDraft, setProdutosMeliDraft] = useState('')
   // Query data is copied into an editable draft only when a fresh server version arrives.
   // oxlint-disable react/set-state-in-effect
   useEffect(() => {
     if (!bot.data) return
     setName(bot.data.name); setSlug(bot.data.slug); setNicheId(bot.data.niche_id?.toString() ?? '')
     setPhoneId(bot.data.phone_id ?? ''); setMessageTemplate(bot.data.message_template ?? '')
-    const next = editableSettings(bot.data.settings)
-    setSettings(next)
-    setCuponsMeliDraft(serializeCuponsMeli(next.content?.cupons_meli))
-    setProdutosMeliDraft(serializeProdutosMeli(next.content?.produtos_meli))
+    setSettings(editableSettings(bot.data.settings))
     setGroupIds(bot.data.group_ids); setAccountIds(bot.data.account_ids)
   }, [bot.data])
   // oxlint-enable react/set-state-in-effect
   const invalidate = async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: ['bot', id] }), queryClient.invalidateQueries({ queryKey: ['bots'] }), queryClient.invalidateQueries({ queryKey: ['bot-health', id] })]) }
   const save = useMutation({ mutationFn: async () => {
-    const cupons_meli = parseCuponsMeli(cuponsMeliDraft)
-    const produtos_meli = parseProdutosMeli(produtosMeliDraft, {
-      existentes: settings.content?.produtos_meli,
-    })
     const f = settings.filters ?? defaultSettings.filters!
     const bodySettings: BotSettings = {
       ...settings,
       filters: {
         ...f,
         palavras_chave: dedupeTermos(f.palavras_chave ?? []),
-        termos_busca: dedupeTermos(f.termos_busca ?? []),
         bloquear_produtos: dedupeTermos(f.bloquear_produtos ?? []),
         bloquear_termos: dedupeTermos(f.bloquear_termos ?? []),
         excecoes_bloqueio: dedupeTermos(f.excecoes_bloqueio ?? []),
         lojas: dedupeTermos(f.lojas ?? [], 1),
-        categorias_meli: dedupeTermos(f.categorias_meli ?? [], 1),
       },
-      content: { ...(settings.content ?? defaultSettings.content!), cupons_meli, produtos_meli },
       mirror: { ...(settings.mirror ?? defaultSettings.mirror!), enabled: true },
     }
     setSettings(bodySettings)
@@ -251,22 +241,6 @@ export function BotDetail() {
   const pacing = settings.pacing ?? defaultSettings.pacing!
   const content = settings.content ?? defaultSettings.content!
   const schedule = settings.schedule ?? defaultSettings.schedule!
-  const syncCuponsMeliDraft = (text: string = cuponsMeliDraft) => {
-    const cupons_meli = parseCuponsMeli(text)
-    setSettings((current) => ({
-      ...current,
-      content: { ...(current.content ?? defaultSettings.content!), cupons_meli },
-    }))
-  }
-  const syncProdutosMeliDraft = (text: string = produtosMeliDraft) => {
-    const produtos_meli = parseProdutosMeli(text, {
-      existentes: settings.content?.produtos_meli,
-    })
-    setSettings((current) => ({
-      ...current,
-      content: { ...(current.content ?? defaultSettings.content!), produtos_meli },
-    }))
-  }
   const submit = (event: FormEvent) => {
     event.preventDefault()
     setPacingError('')
@@ -288,7 +262,6 @@ export function BotDetail() {
   const form = <form onSubmit={submit} className="bot-editor">
     <section className="panel">
       <h2>Envio</h2>
-      <p>Quem envia, como a mensagem sai e para quais grupos.</p>
       <div className="form-grid columns">
         <Field label="Nome" error={fields.name}><input disabled={!isAdmin} value={name} onChange={(event) => setName(event.target.value)} /></Field>
         <Field label="Número que envia" error={fields.phone_id}>
@@ -296,28 +269,45 @@ export function BotDetail() {
             <option value="">Escolha um número</option>
             {sendPhones.map((phone: Phone) => <option value={phone.id} key={phone.id}>{phone.label}{phone.number ? ` · ${phone.number}` : ''}{phone.role === 'listen' ? ' (só espelha)' : ''}</option>)}
           </select>
-          <small>Só aparecem números marcados para enviar em <Link to="/telefones">Telefones</Link>.</small>
         </Field>
         <Field label="Mensagem" className="wide" error={fields.message_template}>
           <textarea disabled={!isAdmin} value={messageTemplate} onChange={(event) => setMessageTemplate(event.target.value)} />
-          <small>Variáveis: {'{nome}'} {'{de_por}'} {'{preco}'} {'{cupom}'} {'{loja}'} {'{url}'} {'{hora}'}. Linha com variável vazia some. *negrito* e ~riscado~. Vazio = modelo padrão.</small>
+          <small>{'{nome}'} {'{de_por}'} {'{preco}'} {'{cupom}'} {'{loja}'} {'{url}'} {'{hora}'} · *negrito* ~riscado~ · vazio usa o modelo padrão</small>
           <div className="message-preview" aria-label="Prévia da mensagem"><WhatsAppText text={renderMessagePreview(messageTemplate)} /></div>
         </Field>
       </div>
       <div className="selection-columns">
-        <fieldset><legend>Grupos de destino</legend>{(groups.data ?? []).filter((group: Group) => !phoneId || group.phone_id === phoneId || groupIds.includes(group.id)).map((group: Group) => <label className="check" key={group.id}><input disabled={!isAdmin} type="checkbox" checked={groupIds.includes(group.id)} onChange={(event) => setGroupIds(event.target.checked ? [...groupIds, group.id] : groupIds.filter((value) => value !== group.id))} />{group.name ?? group.whatsapp_id}{group.warning && <small className="field-error">{group.warning}</small>}</label>)}</fieldset>
-        <fieldset><legend>Contas de afiliado</legend>{(accounts.data ?? []).map((account: Account) => <label className="check" key={account.id}><input disabled={!isAdmin} type="checkbox" checked={accountIds.includes(account.id)} onChange={(event) => setAccountIds(event.target.checked ? [...accountIds, account.id] : accountIds.filter((value) => value !== account.id))} />{account.label} · {account.platform.name}</label>)}</fieldset>
+        <SelectList
+          label="Grupos de destino"
+          disabled={!isAdmin}
+          items={(groups.data ?? []).filter((group: Group) => !phoneId || group.phone_id === phoneId || groupIds.includes(group.id)).map((group: Group) => ({ id: group.id, label: group.name ?? group.whatsapp_id, warning: group.warning ?? undefined }))}
+          selected={groupIds}
+          onChange={setGroupIds}
+          empty={phoneId ? <>Esse número não tem grupos. Cadastre em <Link to="/telefones">Telefones</Link>.</> : 'Escolha o número que envia.'}
+        />
+        <SelectList
+          label="Contas de afiliado"
+          disabled={!isAdmin}
+          items={(accounts.data ?? []).map((account: Account) => ({ id: account.id, label: account.label, detail: account.platform.name }))}
+          selected={accountIds}
+          onChange={setAccountIds}
+          empty={<>Nenhuma conta. Cadastre em <Link to="/contas">Contas</Link>.</>}
+        />
       </div>
     </section>
     <EspelhoDoBot isAdmin={isAdmin} names={settings.mirror?.source_group_names ?? []} onChange={(source_group_names) => setSettings((current) => ({ ...current, mirror: { ...(current.mirror ?? defaultSettings.mirror!), enabled: true, source_group_names } }))} />
     <section className="panel">
       <h2>O que passa</h2>
-      <p>Só sai oferta com algum termo do nicho e sem termo bloqueado.</p>
       {mirrorTagFields.map(tagInput)}
+      <LojasDoBot
+        stores={[...new Set((accounts.data ?? []).filter((account: Account) => accountIds.includes(account.id)).map((account: Account) => LOJA_DA_PLATAFORMA[account.platform.slug] ?? account.platform.name))]}
+        value={filters.lojas ?? []}
+        disabled={!isAdmin}
+        onChange={(lojas) => updateFilter('lojas', lojas)}
+      />
     </section>
     <section className={`panel pacing-panel ${pacingError ? 'has-error' : ''}`}>
       <h2>Ritmo e horário</h2>
-      <p className="muted">Limites contra banimento. A API recusa valores arriscados.</p>
       {pacingError && <div className="pacing-error" role="alert"><strong>Risco para o número</strong><span>{pacingError}</span></div>}
       <div className="form-grid columns">
         {pacingFields.map(([key, label]) => <Field key={key} label={label} error={fields[`settings.pacing.${key}`] ?? fields[`pacing.${key}`] ?? fields[key]}><input disabled={!isAdmin} type="number" value={pacing[key]} onChange={(event) => setSettings((current) => ({ ...current, pacing: { ...pacing, [key]: Number(event.target.value) } }))} /></Field>)}
@@ -334,8 +324,7 @@ export function BotDetail() {
       </div>
     </section>
     <details className="panel advanced-panel">
-      <summary>Avançado — descoberta automática (desligada no modo espelho)</summary>
-      <p className="muted">Nada aqui muda o espelho. Vale só com a busca automática de produtos ligada no servidor.</p>
+      <summary>Avançado — só para a busca automática (não afeta o espelho)</summary>
       <div className="form-grid columns">
         <Field label="Slug" error={fields.slug}><input disabled={!isAdmin} value={slug} onChange={(event) => setSlug(event.target.value)} /></Field>
         <Field label="Nicho do catálogo" error={fields.niche_id}><select disabled={!isAdmin} value={nicheId} onChange={(event) => setNicheId(event.target.value)}><option value="">Sem nicho</option>{(niches.data ?? []).map((niche: Niche) => <option value={niche.id} key={niche.id}>{niche.name}</option>)}</select></Field>
@@ -361,19 +350,9 @@ export function BotDetail() {
       </div>}
       <label className="check"><input disabled={!isAdmin} type="checkbox" checked={filters.uma_loja_por_ciclo} onChange={(event) => updateFilter('uma_loja_por_ciclo', event.target.checked)} />Uma loja por ciclo</label>
       <label className="check"><input disabled={!isAdmin} type="checkbox" checked={filters.ml_ignora_desconto_e_vendas} onChange={(event) => updateFilter('ml_ignora_desconto_e_vendas', event.target.checked)} />Mercado Livre ignora desconto mínimo e máximo de vendas</label>
-      <label className="check"><input disabled={!isAdmin} type="checkbox" checked={filters.ml_categoria_dispensa_nicho} onChange={(event) => updateFilter('ml_categoria_dispensa_nicho', event.target.checked)} />Categorias do Mercado Livre dispensam as palavras-chave</label>
       <label className="check"><input disabled={!isAdmin} type="checkbox" checked={content.aceitar_campanhas} onChange={(event) => setContent({ aceitar_campanhas: event.target.checked })} />Aceitar campanhas</label>
-      {scraperTagFields.map(tagInput)}
-      <Field label="Links de cupom do Mercado Livre" className="wide">
-        <textarea disabled={!isAdmin || !content.aceitar_cupons} rows={6} spellCheck={false} value={cuponsMeliDraft} onChange={(event) => setCuponsMeliDraft(event.target.value)} onBlur={() => syncCuponsMeliDraft()} placeholder="https://meli.la/2XoB7wc | 25% OFF acima de R$79 | HOJENOML" />
-        <small>Um por linha: <code>URL | título | código</code> (código opcional).</small>
-      </Field>
-      <Field label="Fila de produtos do Mercado Livre" className="wide">
-        <textarea disabled={!isAdmin} rows={6} spellCheck={false} value={produtosMeliDraft} onChange={(event) => setProdutosMeliDraft(event.target.value)} onBlur={() => syncProdutosMeliDraft()} placeholder="https://www.mercadolivre.com.br/produto/p/MLB123 | Panela | 89.90 | 129.90 | https://...webp" />
-        <small>Um por linha: <code>URL | título | preço | preço_anterior | imagem</code>. Itens com mais de 48 h saem sozinhos. <a href={produtosMeliBookmarkletHref()} onClick={(event) => event.preventDefault()}>Nina — copiar mais vendidos</a> (arraste para os favoritos).</small>
-      </Field>
     </details>
     {isAdmin && <div className="sticky-save"><button className="button primary" disabled={save.isPending}>Salvar alterações</button></div>}
   </form>
-  return <div><div className="page-heading"><div><Link to="/bots"><ArrowLeft /> Bots</Link><h1>{bot.data.name}</h1><p><StatusBadge value={bot.data.status} /> {health.data && <span className={`health health-${health.data.status || 'unknown'}`}>{healthText(health.data.status, health.data.message)}</span>}</p></div><div className="page-actions">{canOperate && !bot.data.archived_at && <><button className="button ghost" onClick={() => act.mutate(bot.data.status === 'active' ? 'pause' : 'activate')}>{bot.data.status === 'active' ? <Pause /> : <Play />}{bot.data.status === 'active' ? 'Pausar' : 'Ativar'}</button><button className="button primary" onClick={() => act.mutate('run')}><Play />Rodar agora</button></>}{isAdmin && !bot.data.archived_at && <Menu label={`Mais ações de ${bot.data.name}`} items={[{ label: 'Duplicar', icon: <Copy />, onClick: () => act.mutate('duplicate') }, { label: 'Desativar', icon: <Power />, confirm: `Desativar ${bot.data.name}?`, actionLabel: 'Desativar', onClick: () => act.mutate('disable') }]} />}</div></div><TestBotConfig key={bot.data.id} bot={bot.data} isAdmin={isAdmin} />{form}<section className="panel runs-panel"><h2>Histórico de execuções</h2>{!runs.data?.items.length ? <p className="muted">Nenhuma execução registrada.</p> : <div className="responsive-table"><table><thead><tr><th>Início</th><th>Tipo</th><th>Status</th><th>Encontradas</th><th>Enviadas</th><th>Erro</th></tr></thead><tbody>{runs.data?.items.map((run) => <tr key={run.id}><td data-label="Início">{new Date(run.started_at).toLocaleString('pt-BR')}</td><td data-label="Tipo">{run.kind}</td><td data-label="Status"><StatusBadge value={run.status} /></td><td data-label="Encontradas">{run.offers_found ?? '—'}</td><td data-label="Enviadas">{run.offers_sent ?? '—'}</td><td data-label="Erro">{run.error ?? '—'}</td></tr>)}</tbody></table></div>}<div className="pagination"><button className="button ghost" disabled={runsPage === 1} onClick={() => setRunsPage((value) => value - 1)}>Anterior</button><span>P?gina {runsPage}</span><button className="button ghost" disabled={!runs.data || runsPage * runs.data.page_size >= runs.data.total} onClick={() => setRunsPage((value) => value + 1)}>Próxima</button></div></section></div>
+  return <div><div className="page-heading"><div><Link to="/bots"><ArrowLeft /> Bots</Link><h1>{bot.data.name}</h1><p><StatusBadge value={bot.data.status} /> {health.data && <span className={`health health-${health.data.status || 'unknown'}`}>{healthText(health.data.status, health.data.message)}</span>}</p></div><div className="page-actions"><Link className="button ghost" to={`/logs?bot=${bot.data.id}`}><ScrollText />Logs</Link>{canOperate && !bot.data.archived_at && <><button className="button ghost" onClick={() => act.mutate(bot.data.status === 'active' ? 'pause' : 'activate')}>{bot.data.status === 'active' ? <Pause /> : <Play />}{bot.data.status === 'active' ? 'Pausar' : 'Ativar'}</button><button className="button primary" onClick={() => act.mutate('run')}><Play />Rodar agora</button></>}{isAdmin && !bot.data.archived_at && <Menu label={`Mais ações de ${bot.data.name}`} items={[{ label: 'Duplicar', icon: <Copy />, onClick: () => act.mutate('duplicate') }, { label: 'Desativar', icon: <Power />, confirm: `Desativar ${bot.data.name}?`, actionLabel: 'Desativar', onClick: () => act.mutate('disable') }]} />}</div></div><TestBotConfig key={bot.data.id} bot={bot.data} isAdmin={isAdmin} />{form}</div>
 }
