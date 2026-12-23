@@ -1,5 +1,15 @@
 # Roadmap de implementação
 
+## Nicho por grupo de origem, nota mínima e frase-resumo — 2026-12-23
+
+Terceira e última fase da comparação com o Pega Oferta (ADR-052). Na ficha do
+bot, cada grupo de origem pode ser ligado a um nicho marcado
+(`mirror.nicho_por_fonte`): a oferta dele passa no nicho sem palavra no nome.
+`filters.nota_minima` (padrão 0, desligada) barra oferta com nota abaixo do
+mínimo, com a conta do Pega. Frase-resumo no topo da ficha. O `mirror_sent`
+deixou de misturar motivo e produto entre itens do mesmo lote. Suíte backend:
+642 passam, os mesmos 51 testes antigos quebrados do `master`, nenhum novo.
+
 ## Preço no espelho, como no Pega Oferta — 2026-12-23
 
 Segunda fase da comparação (ADR-051). A leitura de preço da mensagem tira
@@ -9,8 +19,6 @@ padrão, faz desconto mínimo e faixa de preço valerem no espelho; ligada, sai
 também a oferta sem preço na mensagem. Cupom não é checado. Os campos foram do
 "Avançado" para "O que passa". Suíte backend: 632 passam, os mesmos 51 testes
 antigos quebrados do `master`, nenhum novo.
-**Próxima fase:** nicho por grupo de origem; nota mínima; frase-resumo.
-
 ## Nichos prontos, como no Pega Oferta — 2026-12-23
 
 Primeira fase da comparação com o Pega Oferta (ADR-050). Catálogo fixo de 16

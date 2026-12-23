@@ -23687,6 +23687,13 @@
       "title": "Espelho Filtra Preco",
       "default": false
      },
+     "nota_minima": {
+      "type": "integer",
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Nota Minima",
+      "default": 0
+     },
      "lojas": {
       "items": {
        "type": "string"
@@ -24693,6 +24700,14 @@
       "maxItems": 40,
       "title": "Source Group Names",
       "description": "Grupos de origem que este bot espelha, entre as fontes dos telefones de escuta. Vazio = todas as fontes da conta."
+     },
+     "nicho_por_fonte": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object",
+      "title": "Nicho Por Fonte",
+      "description": "Grupo de origem → id do catálogo de nichos. Oferta dessa fonte conta como do nicho, se ele estiver marcado no bot, mesmo sem palavra no nome."
      }
     },
     "type": "object",

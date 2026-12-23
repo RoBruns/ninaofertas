@@ -3361,6 +3361,11 @@ export interface components {
              * @default false
              */
             espelho_filtra_preco: boolean;
+            /**
+             * Nota Minima
+             * @default 0
+             */
+            nota_minima: number;
             /** Lojas */
             lojas?: string[];
             /** Categorias Meli */
@@ -3683,6 +3688,13 @@ export interface components {
              * @description Grupos de origem que este bot espelha, entre as fontes dos telefones de escuta. Vazio = todas as fontes da conta.
              */
             source_group_names?: string[];
+            /**
+             * Nicho Por Fonte
+             * @description Grupo de origem → id do catálogo de nichos. Oferta dessa fonte conta como do nicho, se ele estiver marcado no bot, mesmo sem palavra no nome.
+             */
+            nicho_por_fonte?: {
+                [key: string]: string;
+            };
         };
         /** MirrorInboxItem */
         MirrorInboxItem: {

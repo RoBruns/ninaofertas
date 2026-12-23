@@ -15,6 +15,7 @@ import { TestBotConfig } from '../components/TestBotConfig'
 import { SelectList } from '../components/SelectList'
 import { healthText } from '../lib/format'
 import { renderMessagePreview } from '../lib/messagePreview'
+import { resumoBot } from '../lib/resumoBot'
 import { WhatsAppText } from '../components/WhatsAppText'
 
 type Pacing = components['schemas']['Pacing']
@@ -139,17 +140,58 @@ function editableSettings(source: components['schemas']['BotSettings']): BotSett
       ...defaultSettings.mirror,
       ...source.mirror,
       source_group_names: source.mirror?.source_group_names ?? [],
+      nicho_por_fonte: source.mirror?.nicho_por_fonte ?? {},
     },
   }
 }
+
+function NichoPorFonte({ grupos, nichos, value, disabled, onChange }: Readonly<{
+  grupos: string[]
+  nichos: NicheCatalogItem[]
+  value: Readonly<Record<string, string>>
+  disabled: boolean
+  onChange: (next: Record<string, string>) => void
+}>) {
+  const nichoDe = (nome: string) => Object.entries(value).find(([fonte]) => chave(fonte) === chave(nome))?.[1] ?? ''
+  const escolher = (nome: string, nicho: string) => {
+    const resto = Object.fromEntries(Object.entries(value).filter(([fonte]) => chave(fonte) !== chave(nome)))
+    onChange(nicho ? { ...resto, [nome]: nicho } : resto)
+  }
+  if (grupos.length === 0) return null
+  return (
+    <div className="field">
+      <span>Nicho de cada grupo (opcional)</span>
+      {nichos.length === 0 ? <small className="muted">Marque nichos em “O que passa” para dizer que um grupo é de um nicho.</small> : (
+        <div className="form-grid columns">
+          {grupos.map((nome) => (
+            <Field key={chave(nome)} label={nome}>
+              <select disabled={disabled} value={nichoDe(nome)} onChange={(event) => escolher(nome, event.target.value)}>
+                <option value="">Pelas palavras</option>
+                {nichos.map((nicho) => <option key={nicho.id} value={nicho.id}>{nicho.nome}</option>)}
+              </select>
+            </Field>
+          ))}
+        </div>
+      )}
+      <small>Oferta de um grupo com nicho passa mesmo sem palavra do nicho no nome. Bloqueios, lojas, preço e nota continuam valendo.</small>
+    </div>
+  )
+}
+
 function EspelhoDoBot({
   isAdmin,
   names,
   onChange,
+  nichos,
+  nichoPorFonte,
+  onNichoPorFonteChange,
 }: Readonly<{
   isAdmin: boolean
   names: string[]
   onChange: (names: string[]) => void
+  nichos: NicheCatalogItem[]
+  nichoPorFonte: Readonly<Record<string, string>>
+  onNichoPorFonteChange: (next: Record<string, string>) => void
 }>) {
   const sources = useQuery({
     queryKey: ['mirror-sources'],
@@ -183,6 +225,15 @@ function EspelhoDoBot({
           disabled={!isAdmin}
           noneLabel="Todos"
           empty={<>Nenhum grupo de origem. Configure em <Link to="/telefones">Telefones</Link>.</>}
+        />
+      )}
+      {!sources.isLoading && (
+        <NichoPorFonte
+          grupos={selected.length ? selected : [...options.values()].map((option) => option.name)}
+          nichos={nichos}
+          value={nichoPorFonte}
+          disabled={!isAdmin}
+          onChange={onNichoPorFonteChange}
         />
       )}
     </section>
@@ -328,7 +379,14 @@ export function BotDetail() {
         />
       </div>
     </section>
-    <EspelhoDoBot isAdmin={isAdmin} names={settings.mirror?.source_group_names ?? []} onChange={(source_group_names) => setSettings((current) => ({ ...current, mirror: { ...(current.mirror ?? defaultSettings.mirror!), enabled: true, source_group_names } }))} />
+    <EspelhoDoBot
+      isAdmin={isAdmin}
+      names={settings.mirror?.source_group_names ?? []}
+      onChange={(source_group_names) => setSettings((current) => ({ ...current, mirror: { ...(current.mirror ?? defaultSettings.mirror!), enabled: true, source_group_names } }))}
+      nichos={(nicheCatalog.data ?? []).filter((nicho) => (filters.nichos ?? []).includes(nicho.id))}
+      nichoPorFonte={settings.mirror?.nicho_por_fonte ?? {}}
+      onNichoPorFonteChange={(nicho_por_fonte) => setSettings((current) => ({ ...current, mirror: { ...(current.mirror ?? defaultSettings.mirror!), enabled: true, nicho_por_fonte } }))}
+    />
     <section className="panel">
       <h2>O que passa</h2>
       {nicheCatalog.isLoading ? <Spinner label="Carregando nichos" /> : (
@@ -355,6 +413,10 @@ export function BotDetail() {
         <Field label="Desconto mínimo (%)"><input disabled={!isAdmin} type="number" min="0" value={filters.desconto_minimo} onChange={(event) => updateFilter('desconto_minimo', Number(event.target.value))} /></Field>
         <Field label="Preço mínimo (R$)"><input disabled={!isAdmin} type="number" min="0" value={filters.preco_minimo} onChange={(event) => updateFilter('preco_minimo', Number(event.target.value))} /><small>0 = sem mínimo.</small></Field>
         <Field label="Preço máximo (R$)"><input disabled={!isAdmin} type="number" min="0" value={filters.preco_maximo} onChange={(event) => updateFilter('preco_maximo', Number(event.target.value))} /><small>0 = sem máximo.</small></Field>
+        <Field label="Nota mínima (0 a 100)" error={fields['settings.filters.nota_minima']}>
+          <input disabled={!isAdmin} type="number" min="0" max="100" value={filters.nota_minima ?? 0} onChange={(event) => updateFilter('nota_minima', Number(event.target.value))} />
+          <small>0 = não filtra. 60 = boas, 80 = bombas. Desconto vale até 50; preço antigo, cupom, foto, loja e título claro, 10 cada. Cupom não é avaliado.</small>
+        </Field>
       </div>
     </section>
     <section className={`panel pacing-panel ${pacingError ? 'has-error' : ''}`}>
@@ -402,5 +464,5 @@ export function BotDetail() {
     </details>
     {isAdmin && <div className="sticky-save"><button className="button primary" disabled={save.isPending}>Salvar alterações</button></div>}
   </form>
-  return <div><div className="page-heading"><div><Link to="/bots"><ArrowLeft /> Bots</Link><h1>{bot.data.name}</h1><p><StatusBadge value={bot.data.status} /> {health.data && <span className={`health health-${health.data.status || 'unknown'}`}>{healthText(health.data.status, health.data.message)}</span>}</p></div><div className="page-actions"><Link className="button ghost" to={`/esteira?bot=${bot.data.id}`}><Workflow />Esteira</Link><Link className="button ghost" to={`/logs?bot=${bot.data.id}`}><ScrollText />Logs</Link>{canOperate && !bot.data.archived_at && <><button className="button ghost" onClick={() => act.mutate(bot.data.status === 'active' ? 'pause' : 'activate')}>{bot.data.status === 'active' ? <Pause /> : <Play />}{bot.data.status === 'active' ? 'Pausar' : 'Ativar'}</button><button className="button primary" onClick={() => act.mutate('run')}><Play />Rodar agora</button></>}{isAdmin && !bot.data.archived_at && <Menu label={`Mais ações de ${bot.data.name}`} items={[{ label: 'Duplicar', icon: <Copy />, onClick: () => act.mutate('duplicate') }, { label: 'Desativar', icon: <Power />, confirm: `Desativar ${bot.data.name}?`, actionLabel: 'Desativar', onClick: () => act.mutate('disable') }]} />}</div></div><TestBotConfig key={bot.data.id} bot={bot.data} isAdmin={isAdmin} />{form}</div>
+  return <div><div className="page-heading"><div><Link to="/bots"><ArrowLeft /> Bots</Link><h1>{bot.data.name}</h1><p className="muted">{resumoBot(filters, pacing, (nichoId) => nicheCatalog.data?.find((nicho) => nicho.id === nichoId)?.nome ?? nichoId)}</p><p><StatusBadge value={bot.data.status} /> {health.data && <span className={`health health-${health.data.status || 'unknown'}`}>{healthText(health.data.status, health.data.message)}</span>}</p></div><div className="page-actions"><Link className="button ghost" to={`/esteira?bot=${bot.data.id}`}><Workflow />Esteira</Link><Link className="button ghost" to={`/logs?bot=${bot.data.id}`}><ScrollText />Logs</Link>{canOperate && !bot.data.archived_at && <><button className="button ghost" onClick={() => act.mutate(bot.data.status === 'active' ? 'pause' : 'activate')}>{bot.data.status === 'active' ? <Pause /> : <Play />}{bot.data.status === 'active' ? 'Pausar' : 'Ativar'}</button><button className="button primary" onClick={() => act.mutate('run')}><Play />Rodar agora</button></>}{isAdmin && !bot.data.archived_at && <Menu label={`Mais ações de ${bot.data.name}`} items={[{ label: 'Duplicar', icon: <Copy />, onClick: () => act.mutate('duplicate') }, { label: 'Desativar', icon: <Power />, confirm: `Desativar ${bot.data.name}?`, actionLabel: 'Desativar', onClick: () => act.mutate('disable') }]} />}</div></div><TestBotConfig key={bot.data.id} bot={bot.data} isAdmin={isAdmin} />{form}</div>
 }

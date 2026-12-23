@@ -16,6 +16,7 @@ FILTER_KEYS = {
     "desconto_minimo",
     "desconto_minimo_aplica_em",
     "espelho_filtra_preco",
+    "nota_minima",
     "top_mais_vendidos",
     "lojas",
     "nicho",
@@ -78,6 +79,8 @@ class Filters(BaseModel):
     # Desconto mínimo e faixa de preço também no espelho (ADR-051). Desligado
     # por padrão: os valores acima já existiam só para a busca automática.
     espelho_filtra_preco: bool = False
+    # Nota de 0 a 100 da oferta espelhada (ADR-052); 0 = não filtra.
+    nota_minima: int = Field(default=0, ge=0, le=100)
     lojas: list[str] = Field(default_factory=list)
     categorias_meli: list[str] = Field(default_factory=list)
     termos_busca: list[str] = Field(default_factory=list)
@@ -302,6 +305,40 @@ class Mirror(BaseModel):
             seen.add(key)
             out.append(name)
         return out[:40]
+
+    nicho_por_fonte: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "Grupo de origem → id do catálogo de nichos. Oferta dessa fonte conta "
+            "como do nicho, se ele estiver marcado no bot, mesmo sem palavra no nome."
+        ),
+    )
+
+    @field_validator("nicho_por_fonte")
+    @classmethod
+    def validate_nicho_por_fonte(cls, value: dict[str, str]) -> dict[str, str]:
+        from core.mirror_match import normalizar_nome_grupo
+        from core.nichos import NICHOS_POR_ID
+
+        out: dict[str, str] = {}
+        seen: set[str] = set()
+        for raw_name, raw_id in (value or {}).items():
+            name = " ".join(str(raw_name or "").split()).strip()
+            nicho = str(raw_id or "").strip()
+            if not name or not nicho:
+                continue
+            if len(name) > 120:
+                raise ValueError("nome de grupo de origem com mais de 120 caracteres")
+            if nicho not in NICHOS_POR_ID:
+                raise ValueError(f"nicho desconhecido: {nicho}")
+            key = normalizar_nome_grupo(name)
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            out[name] = nicho
+        if len(out) > 40:
+            raise ValueError("no máximo 40 grupos de origem com nicho")
+        return out
 
 
 class BotSettings(BaseModel):
