@@ -985,3 +985,29 @@ Decisão:
 conta divergiria e a tabela `niches` atual não tem palavras; trocar a lista
 padrão por "tudo passa" quando nada está marcado (como o "Todos" do Pega) —
 mudaria o envio de bots existentes sem o dono pedir.
+
+## ADR-051 — Preço e desconto opcionais no espelho; frete e cashback não são preço
+**Data:** 2026-12-23 · **Status:** aceita · **Decisor:** dono
+
+Desconto mínimo e faixa de preço só valiam na busca automática; no espelho,
+qualquer oferta do nicho passava. O Pega Oferta aplica os dois nas mensagens
+espelhadas. Além disso, a leitura de preço da mensagem pegava o frete ou o
+cashback como preço: dos 61 casos de teste do Pega, 29 davam errado no Nina.
+
+Decisão:
+- A leitura de preço do espelho tira frete ("frete grátis", "+ frete R$ 12")
+  e cashback/valor mínimo ("acima de R$ 99", "cashback de R$ 10") antes de
+  procurar o preço. Só frete na mensagem: o frete vira o preço (como no Pega).
+- `filters.espelho_filtra_preco`, desligado por padrão. Ligado, valem
+  `desconto_minimo`, `preco_minimo` e `preco_maximo` (cada um só se > 0);
+  sai a oferta sem preço na mensagem; sem preço antigo o desconto é 0%.
+- Cupom não passa pela checagem de preço. O nicho é checado antes; o motivo
+  do descarte diz o valor ("desconto 9% (mínimo 20%)").
+- Os três campos saem do "Avançado" e vão para "O que passa", com aviso de
+  que, desligado, valem só para a busca.
+- Freio anti-ban inalterado.
+
+**Alternativas:** ligar por padrão — os bots em produção estão com desconto
+mínimo 15% e começariam a perder ofertas sem preço antigo sem o dono pedir;
+campos separados para o espelho — duplicaria configuração que o dono já
+entende como "o que passa".

@@ -162,6 +162,9 @@ nina-worker (APScheduler) ──────────────── nina-
 - **Nicho** (ADR-050): nichos prontos de `core/nichos.py` marcados no bot
   (`filters.nichos`) + palavras extras (`palavras_chave`); `!` no fim = palavra
   inteira. Nada marcado = lista padrão de casa. `bloquear_produtos` vence.
+- **Preço no espelho** (ADR-051): desconto mínimo e faixa de preço só barram no
+  espelho com `filters.espelho_filtra_preco=true` (padrão false). Frete e
+  cashback nunca são lidos como preço. Cupom não passa por essa checagem.
 
 ## Convenções
 

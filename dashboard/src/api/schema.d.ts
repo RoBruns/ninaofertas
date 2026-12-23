@@ -3356,6 +3356,11 @@ export interface components {
              * @default 15
              */
             desconto_minimo: number;
+            /**
+             * Espelho Filtra Preco
+             * @default false
+             */
+            espelho_filtra_preco: boolean;
             /** Lojas */
             lojas?: string[];
             /** Categorias Meli */

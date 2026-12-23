@@ -1,5 +1,16 @@
 # Roadmap de implementação
 
+## Preço no espelho, como no Pega Oferta — 2026-12-23
+
+Segunda fase da comparação (ADR-051). A leitura de preço da mensagem tira
+frete e cashback antes de achar o preço: 61 casos portados do Pega passam
+(29 falhavam antes). Nova chave `filters.espelho_filtra_preco`, desligada por
+padrão, faz desconto mínimo e faixa de preço valerem no espelho; ligada, sai
+também a oferta sem preço na mensagem. Cupom não é checado. Os campos foram do
+"Avançado" para "O que passa". Suíte backend: 632 passam, os mesmos 51 testes
+antigos quebrados do `master`, nenhum novo.
+**Próxima fase:** nicho por grupo de origem; nota mínima; frase-resumo.
+
 ## Nichos prontos, como no Pega Oferta — 2026-12-23
 
 Primeira fase da comparação com o Pega Oferta (ADR-050). Catálogo fixo de 16

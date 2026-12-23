@@ -533,14 +533,42 @@ def passa_nos_filtros(oferta: OfertaCapturada, filtros: dict) -> tuple[bool, str
     return True, ""
 
 
-def passa_filtros_espelho(
-    oferta: OfertaCapturada, filtros: dict, *, texto_nicho: str | None = None
-) -> tuple[bool, str]:
-    """Gate do espelho: bloqueios, lojas e nicho — sem preço/desconto/vendas.
+def _motivo_preco_espelho(precos: PrecosMensagem | None, filtros: dict) -> str | None:
+    """Desconto mínimo e faixa de preço no espelho, só com `espelho_filtra_preco`.
 
-    Mensagens de WhatsApp raramente trazem preço estruturado; exigir os tetos
-    do scraper descartaria quase tudo. Nicho = palavras dos nichos escolhidos
-    + palavras extras; nada escolhido cai no foco casa padrão.
+    Como no Pega Oferta: sem preço lido sai; sem preço antigo o desconto é 0%.
+    Cupom não passa por aqui (o chamador manda `precos=None`).
+    """
+    if not filtros.get("espelho_filtra_preco") or precos is None:
+        return None
+    atual, anterior = precos.atual, precos.anterior
+    if not atual:
+        return "sem preço na mensagem"
+    desconto = round((anterior - atual) / anterior * 100) if anterior and anterior > atual else 0
+    desconto_minimo = float(filtros.get("desconto_minimo") or 0)
+    if desconto_minimo > 0 and desconto < desconto_minimo:
+        return f"desconto {desconto}% (mínimo {desconto_minimo:g}%)"
+    preco_minimo = float(filtros.get("preco_minimo") or 0)
+    if preco_minimo > 0 and atual < preco_minimo:
+        return f"preço R${atual:.2f} abaixo do mínimo R${preco_minimo:.2f}"
+    preco_maximo = float(filtros.get("preco_maximo") or 0)
+    if preco_maximo > 0 and atual > preco_maximo:
+        return f"preço R${atual:.2f} acima do máximo R${preco_maximo:.2f}"
+    return None
+
+
+def passa_filtros_espelho(
+    oferta: OfertaCapturada,
+    filtros: dict,
+    *,
+    texto_nicho: str | None = None,
+    precos: PrecosMensagem | None = None,
+) -> tuple[bool, str]:
+    """Gate do espelho: bloqueios, lojas, nicho e, se ligado, preço/desconto.
+
+    Preço e desconto só valem com `espelho_filtra_preco` (desligado por padrão):
+    mensagem de WhatsApp nem sempre traz preço legível. Nicho = palavras dos
+    nichos escolhidos + palavras extras; nada escolhido cai no foco casa padrão.
 
     Bloqueios olham `oferta.nome` (mensagem inteira); o nicho olha só
     `texto_nicho` (nome do produto), senão "cozinha" numa linha qualquer
@@ -559,21 +587,20 @@ def passa_filtros_espelho(
         return False, f"loja '{oferta.loja}' não está na lista permitida"
 
     termos = termos_nicho(filtros)
-    if termos:
-        casou = _contem_alguma(alvo_nicho, termos)
-        if not casou:
-            n = alvo_nicho.lower().replace("á", "a")
-            bomba_auto = (
-                filtros.get("nicho") == "auto"
-                and "bomba" in n
-                and "agua" in n
-                and _bomba_dagua_ok_no_auto(alvo_nicho)
-            )
-            if not bomba_auto:
-                return False, "fora do nicho do grupo (nenhum termo casou)"
-        else:
-            return True, f"nicho:{casou}"
-    return True, ""
+    casou = _contem_alguma(alvo_nicho, termos) if termos else None
+    if termos and not casou:
+        n = alvo_nicho.lower().replace("á", "a")
+        bomba_auto = (
+            filtros.get("nicho") == "auto"
+            and "bomba" in n
+            and "agua" in n
+            and _bomba_dagua_ok_no_auto(alvo_nicho)
+        )
+        if not bomba_auto:
+            return False, "fora do nicho do grupo (nenhum termo casou)"
+    if motivo_preco := _motivo_preco_espelho(precos, filtros):
+        return False, motivo_preco
+    return True, f"nicho:{casou}" if casou else ""
 
 
 # Linhas de origem que não entram no título (convite, aviso, CTA vazio…).
@@ -957,6 +984,61 @@ def _texto_sem_banner_desconto(texto: str) -> str:
     return "\n".join(linhas)
 
 
+# Frete, cashback e mínimo de compra não são o preço do produto (regras e casos
+# portados do Pega Oferta, src/lib/preco.ts). Frete: valor depois de "frete" na
+# mesma linha, com até 12 palavras no meio; vírgula, ponto, "!" e "|" fecham a
+# frase. "frete grátis por R$ 99" e "frete Full por R$ 99" são o preço.
+_FRETE_GRATIS_RE = re.compile(r"(?i)^(?:gr[aá]tis|gratuito|free|incluso|inclu[ií]do)$")
+_FRETE_VALOR_RE = re.compile(
+    r"(?i)frete((?:(?:[ \t]*[:=\u2013-][ \t]*|[ \t]+)[A-Za-zÀ-ÿ0-9/]+){0,12})"
+    r"[ \t]*[:=\u2013-]?[ \t]*[*_~`]*R\$\s*([\d.,]+)"
+)
+_ANUNCIA_PRECO_RE = re.compile(r"(?i)^(?:por|apenas|s[oó]|agora|hoje)$")
+_VERBO_DO_FRETE_RE = re.compile(r"(?i)^(?:sai|saindo|fica|ficando|custa|custando|[eé]|est[aá]|vai|vem)$")
+_VALOR_DE_CASHBACK_RE = re.compile(r"(?i)[*_~`]*R\$\s*\d[\d.,]*[ \t]*(?:(?:de|em|no)[ \t]+)?cashback\b")
+_VALOR_QUE_NAO_E_PRECO_RE = re.compile(
+    r"(?i)(?:acima\s+de\s*|compras?\s+(?:a\s+partir\s+)?de\s*|m[ií]nimo\s+(?:de\s*)?"
+    r"|cashback\s+(?:de\s*)?|economi[az]e?\s+(?:de\s*)?)[*_~`]*R\$\s*[\d.,]+"
+)
+
+
+def _fala_do_frete(meio: str) -> bool:
+    """"frete por R$ 12" e "frete sai por R$ 12" são frete; "frete Full por R$ 99" é o preço."""
+    palavras = [p for p in re.split(r"[^A-Za-zÀ-ÿ0-9/]+", meio) if p]
+    if any(_FRETE_GRATIS_RE.match(p) for p in palavras):
+        return False
+    return all(
+        not _ANUNCIA_PRECO_RE.match(p)
+        or i == 0
+        or _VERBO_DO_FRETE_RE.match(palavras[i - 1])
+        or _ANUNCIA_PRECO_RE.match(palavras[i - 1])
+        for i, p in enumerate(palavras)
+    )
+
+
+def _texto_sem_frete_e_cashback(texto: str) -> tuple[str, list[float]]:
+    """Texto sem os valores de frete, cashback e mínimo de compra, e os fretes tirados."""
+    fretes: list[float] = []
+
+    def trocar(match: re.Match[str]) -> str:
+        meio = match.group(1)
+        if not _fala_do_frete(meio):
+            return match.group(0)
+        # "frete Full de R$ 149,90 por R$ 99,90" é o de/por do produto.
+        depois = texto[match.end() :]
+        if re.search(r"(?i)(?:^|[^A-Za-zÀ-ÿ0-9])de$", meio) and re.match(
+            r"(?i)^[ \t]*~?[ \t]*\*?[ \t]*por\b", depois
+        ):
+            return match.group(0)
+        if (valor := _parse_preco_br(match.group(2).rstrip(".,"))) is not None:
+            fretes.append(valor)
+        return " "
+
+    sem_frete = _FRETE_VALOR_RE.sub(trocar, texto)
+    limpo = _VALOR_QUE_NAO_E_PRECO_RE.sub(" ", _VALOR_DE_CASHBACK_RE.sub(" ", sem_frete))
+    return limpo, fretes
+
+
 class _Parcela(NamedTuple):
     n: int
     valor: float
@@ -1105,12 +1187,18 @@ def ler_precos_mensagem(texto: str) -> PrecosMensagem:
     """Preço à vista, preço antigo e, quando houver, o parcelamento da origem.
 
     '12x de R$ 50' não é R$ 50. Sem à vista ao lado, o preço comparável é o
-    total (12 × 50) e a mensagem continua dizendo a parcela.
+    total (12 × 50) e a mensagem continua dizendo a parcela. Frete, cashback e
+    mínimo de compra não contam; se o único valor era o de "frete", ele é o
+    preço (perder a oferta é pior que esse frete ser o preço).
     """
-    texto_n = _texto_sem_banner_desconto(_normalizar_espacos_espelho(texto))
+    texto_n, fretes = _texto_sem_frete_e_cashback(
+        _texto_sem_banner_desconto(_normalizar_espacos_espelho(texto))
+    )
     parcela = _achar_parcela(texto_n)
     if parcela is None:
         atual, anterior = _extrair_precos_simples(texto_n)
+        if atual is None and fretes:
+            return PrecosMensagem(fretes[0], None)
         return PrecosMensagem(atual, anterior)
     return _extrair_com_parcela(texto_n, parcela)
 

@@ -12,6 +12,11 @@ describe('motivoEsteira', () => {
     expect(motivoEsteira('duplicado_produto')).toBe('Mesmo produto já enviado há pouco')
   })
 
+  it('mostra os motivos de preço do espelho com maiúscula', () => {
+    expect(motivoEsteira('nicho:desconto 9% (mínimo 20%)')).toBe('Desconto 9% (mínimo 20%)')
+    expect(motivoEsteira('nicho:sem preço na mensagem')).toBe('Sem preço na mensagem')
+  })
+
   it('mostra o texto cru quando não conhece', () => {
     expect(motivoEsteira('algo_novo')).toBe('algo_novo')
     expect(motivoEsteira(null)).toBe('')
