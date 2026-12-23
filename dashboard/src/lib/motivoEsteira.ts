@@ -27,5 +27,5 @@ export function motivoEsteira(motivo: string | null | undefined): string {
   if (resto.startsWith('fora do nicho')) return 'Fora do nicho: nenhuma palavra casou'
   if (resto.startsWith('conteúdo infantil')) return 'Conteúdo infantil bloqueado'
   if (resto.startsWith('loja ')) return 'Loja fora da lista do bot'
-  return resto
+  return resto.charAt(0).toLocaleUpperCase('pt-BR') + resto.slice(1)
 }

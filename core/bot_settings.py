@@ -15,6 +15,7 @@ FILTER_KEYS = {
     "preco_maximo",
     "desconto_minimo",
     "desconto_minimo_aplica_em",
+    "espelho_filtra_preco",
     "top_mais_vendidos",
     "lojas",
     "nicho",
@@ -74,6 +75,9 @@ class Filters(BaseModel):
     preco_minimo: float = Field(default=20, ge=0)
     preco_maximo: float = Field(default=5000, ge=0)
     desconto_minimo: float = Field(default=15, ge=0)
+    # Desconto mínimo e faixa de preço também no espelho (ADR-051). Desligado
+    # por padrão: os valores acima já existiam só para a busca automática.
+    espelho_filtra_preco: bool = False
     lojas: list[str] = Field(default_factory=list)
     categorias_meli: list[str] = Field(default_factory=list)
     termos_busca: list[str] = Field(default_factory=list)

@@ -229,6 +229,7 @@ operador deve pausá-lo antes de remover esses vínculos.
 {
   "schema_version": 1,
   "filters": { "preco_minimo": 20, "preco_maximo": 5000, "desconto_minimo": 15,
+               "espelho_filtra_preco": false,
                "lojas": ["Mercado Livre","Shopee"], "categorias_meli": ["MLB1574"],
                "termos_busca": [], "nichos": ["casa"], "palavras_chave": [], "bloquear_produtos": [],
                "bloquear_termos": [], "excecoes_bloqueio": [],
@@ -252,6 +253,12 @@ palavra dos nichos marcados ou de `palavras_chave` (palavras extras). Nada
 marcado e nenhuma palavra = lista padrão de casa e beleza. Palavra terminada
 em `!` só casa a palavra inteira. `bloquear_produtos` vence o nicho.
 `GET /api/v3/mirror-inbox` aceita `bot_id` para ver a esteira de um bot.
+
+**Preço no espelho (ADR-051).** `filters.espelho_filtra_preco` (padrão
+`false`) faz `desconto_minimo`, `preco_minimo` e `preco_maximo` valerem também
+no espelho; cada um só barra se for maior que 0. Ligado, sai a oferta sem preço
+na mensagem; sem preço antigo, o desconto conta 0%. Cupom não passa por essa
+checagem. Frete e cashback nunca são lidos como preço.
 
 `attribution.ml_tag` é opcional e identifica o bot nos agregados do Mercado
 Livre. Aceita de 3 a 40 caracteres (`a-z`, `0-9`, `_` e `-`). A etiqueta precisa

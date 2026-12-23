@@ -347,6 +347,15 @@ export function BotDetail() {
         disabled={!isAdmin}
         onChange={(lojas) => updateFilter('lojas', lojas)}
       />
+      <label className="check"><input disabled={!isAdmin} type="checkbox" checked={filters.espelho_filtra_preco} onChange={(event) => updateFilter('espelho_filtra_preco', event.target.checked)} />Filtrar preço e desconto também no espelho</label>
+      <small className="muted">{filters.espelho_filtra_preco
+        ? 'Sai do espelho: oferta sem preço na mensagem, abaixo do desconto mínimo (sem preço antigo conta 0%) ou fora da faixa. Frete e cashback não contam como preço. Cupom passa.'
+        : 'Desligado: no espelho, preço e desconto não barram nada. Os valores abaixo valem só para a busca automática.'}</small>
+      <div className="form-grid columns">
+        <Field label="Desconto mínimo (%)"><input disabled={!isAdmin} type="number" min="0" value={filters.desconto_minimo} onChange={(event) => updateFilter('desconto_minimo', Number(event.target.value))} /></Field>
+        <Field label="Preço mínimo (R$)"><input disabled={!isAdmin} type="number" min="0" value={filters.preco_minimo} onChange={(event) => updateFilter('preco_minimo', Number(event.target.value))} /><small>0 = sem mínimo.</small></Field>
+        <Field label="Preço máximo (R$)"><input disabled={!isAdmin} type="number" min="0" value={filters.preco_maximo} onChange={(event) => updateFilter('preco_maximo', Number(event.target.value))} /><small>0 = sem máximo.</small></Field>
+      </div>
     </section>
     <section className={`panel pacing-panel ${pacingError ? 'has-error' : ''}`}>
       <h2>Ritmo e horário</h2>
@@ -374,9 +383,6 @@ export function BotDetail() {
         <Field label="Origem dos produtos"><select disabled={!isAdmin} value={filters.origem_produtos ?? 'novidades'} onChange={(event) => updateFilter('origem_produtos', event.target.value as Filters['origem_produtos'])}><option value="novidades">Novidades</option><option value="mais_vendidos">Mais vendidos</option><option value="ambos">Novidades e mais vendidos</option></select></Field>
         {filters.origem_produtos && filters.origem_produtos !== 'novidades' && <Field label="Vendas mínimas (Shopee)"><input disabled={!isAdmin} type="number" min="0" value={filters.min_vendas ?? 100} onChange={(event) => updateFilter('min_vendas', Number(event.target.value))} /></Field>}
         <Field label="Comissão mínima (R$)"><input disabled={!isAdmin} type="number" min="0" step="0.01" value={filters.comissao_minima_reais ?? 0} onChange={(event) => updateFilter('comissao_minima_reais', Number(event.target.value))} /></Field>
-        <Field label="Preço mínimo"><input disabled={!isAdmin} type="number" value={filters.preco_minimo} onChange={(event) => updateFilter('preco_minimo', Number(event.target.value))} /></Field>
-        <Field label="Preço máximo"><input disabled={!isAdmin} type="number" value={filters.preco_maximo} onChange={(event) => updateFilter('preco_maximo', Number(event.target.value))} /></Field>
-        <Field label="Desconto mínimo (%)"><input disabled={!isAdmin} type="number" value={filters.desconto_minimo} onChange={(event) => updateFilter('desconto_minimo', Number(event.target.value))} /></Field>
         <Field label="Máximo de vendas"><input disabled={!isAdmin} type="number" value={filters.max_vendas} onChange={(event) => updateFilter('max_vendas', Number(event.target.value))} />{filters.origem_produtos && filters.origem_produtos !== 'novidades' && <small>Não se aplica aos mais vendidos.</small>}</Field>
         <Field label="Idade máxima da oferta (h)"><input disabled={!isAdmin} type="number" value={filters.max_idade_oferta_horas} onChange={(event) => updateFilter('max_idade_oferta_horas', Number(event.target.value))} /></Field>
         <Field label="Ciclos de baseline"><input disabled={!isAdmin} type="number" value={content.baseline_ciclos} onChange={(event) => setContent({ baseline_ciclos: Number(event.target.value) })} /></Field>

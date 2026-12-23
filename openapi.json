@@ -23682,6 +23682,11 @@
       "title": "Desconto Minimo",
       "default": 15
      },
+     "espelho_filtra_preco": {
+      "type": "boolean",
+      "title": "Espelho Filtra Preco",
+      "default": false
+     },
      "lojas": {
       "items": {
        "type": "string"

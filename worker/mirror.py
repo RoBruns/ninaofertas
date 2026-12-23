@@ -326,11 +326,11 @@ def processar_pendentes() -> int:
                 # Bloqueios veem a mensagem inteira; o nicho, só o nome do produto
                 # (cupom não tem nome de produto: segue com a mensagem inteira).
                 nome_nicho = " ".join(filters.linhas_uteis_espelho(item.body_text)) or titulo
+                eh_cupom = filters.mensagem_eh_cupom_espelho(titulo)
                 texto_nicho = (
-                    nome_nicho
-                    if filters.mensagem_eh_cupom_espelho(titulo)
-                    else filters.texto_nicho_espelho(item.body_text)
+                    nome_nicho if eh_cupom else filters.texto_nicho_espelho(item.body_text)
                 )
+                precos_msg = None if eh_cupom else filters.ler_precos_mensagem(item.body_text)
                 passou_nicho = False
                 motivo_nicho = "fora do nicho do grupo"
                 link_nicho = links_ok[0]
@@ -344,7 +344,7 @@ def processar_pendentes() -> int:
                         categoria="espelho",
                     )
                     ok_nicho, motivo_nicho = filters.passa_filtros_espelho(
-                        oferta_nicho, filtros, texto_nicho=texto_nicho
+                        oferta_nicho, filtros, texto_nicho=texto_nicho, precos=precos_msg
                     )
                     if ok_nicho:
                         passou_nicho = True
