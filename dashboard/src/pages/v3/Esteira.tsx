@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useSearchParams } from 'react-router-dom'
 import { PageHeader } from '../../components/v3/PageHeader'
 import { Spinner } from '../../components/Spinner'
 import { useToast } from '../../components/useToast'
 import { errorMessage } from '../../api/management'
+import { motivoEsteira } from '../../lib/motivoEsteira'
 import { v3api } from '../../v3/api'
 
 type InboxItem = {
@@ -20,9 +22,11 @@ type Page = { items: InboxItem[]; total: number; page: number; page_size: number
 export function Esteira() {
   const { showToast } = useToast()
   const qc = useQueryClient()
+  const [params] = useSearchParams()
+  const botId = params.get('bot')
   const inbox = useQuery({
-    queryKey: ['v3-esteira'],
-    queryFn: () => v3api.get<Page>('/api/v3/mirror-inbox?page_size=80'),
+    queryKey: ['v3-esteira', botId],
+    queryFn: () => v3api.get<Page>(`/api/v3/mirror-inbox?page_size=80${botId ? `&bot_id=${encodeURIComponent(botId)}` : ''}`),
     refetchInterval: 10_000,
   })
   const skip = useMutation({
@@ -47,7 +51,13 @@ export function Esteira() {
       <PageHeader
         eyebrow="Espelho"
         title="Esteira & fila"
-        description="Pending → enviado / skipped. Cupons entram na frente no worker."
+        description={botId ? 'Só as ofertas de um bot, com o motivo de cada uma que não saiu.' : 'Pending → enviado / skipped. Cupons entram na frente no worker.'}
+        actions={botId ? (
+          <>
+            <Link className="button ghost" to={`/bots/${botId}`}>Voltar ao bot</Link>
+            <Link className="button ghost" to="/esteira">Ver todos os bots</Link>
+          </>
+        ) : undefined}
       />
       <div className="v3-kanban">
         {(
@@ -71,7 +81,7 @@ export function Esteira() {
                     Pular
                   </button>
                 )}
-                {item.skip_reason && <small className="muted">{item.skip_reason}</small>}
+                {item.skip_reason && <small className="muted" title={item.skip_reason}>{motivoEsteira(item.skip_reason)}</small>}
               </article>
             ))}
           </section>

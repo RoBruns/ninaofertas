@@ -127,6 +127,7 @@ EXCLUDED_ROUTES = {
     ("POST", "/api/auth/logout"): "Identidade; sem consulta operacional",
     ("GET", "/api/auth/me"): "Identidade; tenant testado separadamente",
     ("GET", "/api/platforms"): "Catálogo global compartilhado por definição",
+    ("GET", "/api/niches/catalog"): "Catálogo de nichos fixo no código, igual para todas as contas",
     ("GET", "/api/platform/tenants"): "Painel global; permissão testada separadamente",
     ("POST", "/api/platform/tenants"): "Painel global; permissão testada separadamente",
     (

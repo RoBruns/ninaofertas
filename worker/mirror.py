@@ -25,6 +25,7 @@ from core.mirror_media import (
 )
 from core.mirror_webhook import ensure_listen_webhooks
 from core.models import MirrorInbox, Phone
+from core.nichos import nicho_da_palavra
 from core.platforms import affiliate
 from core.platforms.base import OfertaCapturada
 from core.product_key import chave_produto
@@ -666,9 +667,15 @@ def processar_pendentes() -> int:
                         if motivo_nicho.startswith("nicho:")
                         else None
                     )
+                    nicho_palavra = (
+                        nicho_da_palavra(palavra, filtros.get("nichos")) if palavra else None
+                    )
+                    origem_palavra = (
+                        f"{palavra}, do nicho {nicho_palavra}" if nicho_palavra else palavra
+                    )
                     telemetry.registrar_evento(
                         "mirror_sent",
-                        f"Oferta espelhada enviada (passou pela palavra: {palavra})"
+                        f"Oferta espelhada enviada (passou pela palavra: {origem_palavra})"
                         if palavra
                         else "Oferta espelhada enviada",
                         bot_id=runtime.id,
@@ -680,6 +687,7 @@ def processar_pendentes() -> int:
                             "sku": sku,
                             "produto": texto_nicho[:200],
                             "palavra_nicho": palavra,
+                            "nicho": nicho_palavra,
                         },
                     )
                     processados += 1

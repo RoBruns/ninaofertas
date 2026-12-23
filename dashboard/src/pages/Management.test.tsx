@@ -22,6 +22,11 @@ const bot: Bot = { is_test: false, archived_at: null, test_source_bot_id: null,
 const phone: Phone = { has_instance_token: false, instance_token_fingerprint: null, role: 'send', mirror_sources: [], id: 'phone-1', label: 'Principal', number: '5511999999999', evolution_instance: 'nina', status: 'connected', last_seen_at: null, created_at: '2026-09-23T10:00:00Z' }
 const group: Group = { id: 'group-1', phone_id: 'phone-1', whatsapp_id: '123@g.us', name: 'Promoções', participants: 100, is_announce: true, bot_is_admin: false, status: 'active', discovered_at: null, last_synced_at: null, warning: 'Grupo somente-admins e o bot não é admin: mensagens não serão entregues' }
 
+const nicheCatalog = [
+  { id: 'casa', nome: 'Casa & Cozinha', palavras: ['panela', 'geladeira', 'mesa!'] },
+  { id: 'pet', nome: 'Pet', palavras: ['pet!', 'ração'] },
+]
+
 function json(value: unknown, status = 200) { return new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } }) }
 
 function Providers({ children }: { children: ReactNode }) {
@@ -129,11 +134,13 @@ it('ficha do bot leva aos logs do bot e a lista tem a engrenagem de configurar',
     if (path === '/api/bots/bot-1') return json(bot)
     if (path === '/api/bots') return json({ items: [bot], total: 1, page: 1, page_size: 100 })
     if (path === '/api/niches' || path === '/api/phones/mirror-sources') return json([])
+    if (path === '/api/niches/catalog') return json(nicheCatalog)
     if (path.endsWith('/health')) return json({ status: 'ok', message: 'Funcionando' })
     return json({ items: [] })
   }))
   const { unmount } = render(<Providers><MemoryRouter initialEntries={['/bots/bot-1']}><Routes><Route path="/bots/:id" element={<BotDetail />} /></Routes></MemoryRouter></Providers>)
   expect(await screen.findByRole('link', { name: 'Logs' })).toHaveAttribute('href', '/logs?bot=bot-1')
+  expect(screen.getByRole('link', { name: 'Esteira' })).toHaveAttribute('href', '/esteira?bot=bot-1')
   expect(screen.queryByRole('heading', { name: 'Histórico de execuções' })).not.toBeInTheDocument()
   unmount()
   render(<Providers><MemoryRouter><Bots /></MemoryRouter></Providers>)
@@ -188,6 +195,35 @@ it('mostra a mensagem da API ao recusar convite', async () => {
 
 function Destination() { return <span>{useLocation().pathname}</span> }
 
+it('nichos são botões do catálogo; sem nenhum marcado avisa da lista padrão', async () => {
+  const user = userEvent.setup()
+  let saved: unknown
+  vi.stubGlobal('fetch', vi.fn(async (request: Request) => {
+    const path = new URL(request.url).pathname
+    if (request.method === 'PATCH') { saved = await request.json(); return json(bot) }
+    if (path === '/api/bots/bot-1') return json(bot)
+    if (path === '/api/niches') return json([])
+    if (path === '/api/niches/catalog') return json(nicheCatalog)
+    if (path === '/api/phones/mirror-sources') return json(mirrorSources)
+    if (path === '/api/phones') return json({ items: [phone] })
+    if (path === '/api/groups') return json({ items: [group] })
+    if (path === '/api/accounts' || path.endsWith('/runs') || path.endsWith('/config-backups')) return json({ items: [] })
+    return json({ status: 'ok', message: 'Funcionando', credential_issues: [], group_issues: [] })
+  }))
+  render(<Providers><MemoryRouter initialEntries={['/bots/bot-1']}><Routes><Route path="/bots/:id" element={<BotDetail />} /></Routes></MemoryRouter></Providers>)
+  const casa = await screen.findByRole('button', { name: 'Casa & Cozinha' })
+  expect(casa).toHaveAttribute('aria-pressed', 'false')
+  expect(screen.getByText(/Nenhum nicho marcado: o bot usa a lista padrão/)).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Pet' }))
+  expect(screen.getByRole('button', { name: 'Pet' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.queryByText(/Nenhum nicho marcado/)).not.toBeInTheDocument()
+  await user.click(screen.getByText('Ver as palavras dos nichos marcados'))
+  expect(screen.getByText(/pet!, ração/)).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Salvar alterações' }))
+  expect(await screen.findByText('Bot salvo.')).toBeInTheDocument()
+  expect(saved).toMatchObject({ settings: { filters: { nichos: ['pet'] } } })
+})
+
 it('configura origem e vendas mínimas sem alterar o padrão dos bots existentes', async () => {
   const user = userEvent.setup()
   let saved: unknown
@@ -196,6 +232,7 @@ it('configura origem e vendas mínimas sem alterar o padrão dos bots existentes
     if (request.method === 'PATCH') { saved = await request.json(); return json(bot) }
     if (path === '/api/bots/bot-1') return json(bot)
     if (path === '/api/niches') return json([])
+    if (path === '/api/niches/catalog') return json(nicheCatalog)
     if (path === '/api/phones/mirror-sources') return json(mirrorSources)
     if (path === '/api/phones') return json({ items: [phone] })
     if (path === '/api/groups') return json({ items: [group] })
@@ -226,6 +263,7 @@ it('prioriza o Mercado Livre e grava a loja na frente sem mudar o revezamento pa
     if (request.method === 'PATCH') { saved = await request.json(); return json(bot) }
     if (path === '/api/bots/bot-1') return json(bot)
     if (path === '/api/niches') return json([])
+    if (path === '/api/niches/catalog') return json(nicheCatalog)
     if (path === '/api/phones/mirror-sources') return json(mirrorSources)
     if (path === '/api/phones') return json({ items: [phone] })
     if (path === '/api/groups') return json({ items: [group] })
@@ -249,6 +287,7 @@ it('coloca a Amazon na frente quando a prioridade da loja é Amazon', async () =
     if (request.method === 'PATCH') { saved = await request.json(); return json(bot) }
     if (path === '/api/bots/bot-1') return json(bot)
     if (path === '/api/niches') return json([])
+    if (path === '/api/niches/catalog') return json(nicheCatalog)
     if (path === '/api/phones/mirror-sources') return json(mirrorSources)
     if (path === '/api/phones') return json({ items: [phone] })
     if (path === '/api/groups') return json({ items: [group] })
@@ -274,6 +313,7 @@ function stubBotDetail(botValue: Bot, onSave: (body: unknown) => void, accounts:
     if (request.method === 'PUT') return json({ ...botValue })
     if (path === '/api/bots/bot-1') return json(botValue)
     if (path === '/api/niches') return json([])
+    if (path === '/api/niches/catalog') return json(nicheCatalog)
     if (path === '/api/phones/mirror-sources') return json(mirrorSources)
     if (path === '/api/phones') return json({ items: [phone] })
     if (path === '/api/groups') return json({ items: [group] })
@@ -364,6 +404,7 @@ it('permite ligar envio de cupons e alterar o intervalo', async () => {
     if (request.method === 'PATCH') { saved = await request.json(); return json(botOff) }
     if (path === '/api/bots/bot-1') return json(botOff)
     if (path === '/api/niches') return json([])
+    if (path === '/api/niches/catalog') return json(nicheCatalog)
     if (path === '/api/phones/mirror-sources') return json(mirrorSources)
     if (path === '/api/phones') return json({ items: [phone] })
     if (path === '/api/groups') return json({ items: [group] })
@@ -394,6 +435,7 @@ it('configura público e relevância, exibindo o limiar somente com público pre
     if (request.method === 'PATCH') { saved = await request.json(); return json(bot) }
     if (path === '/api/bots/bot-1') return json(bot)
     if (path === '/api/niches') return json([])
+    if (path === '/api/niches/catalog') return json(nicheCatalog)
     if (path === '/api/phones/mirror-sources') return json(mirrorSources)
     if (path === '/api/phones') return json({ items: [phone] })
     if (path === '/api/groups') return json({ items: [group] })
@@ -432,6 +474,7 @@ it('navega para a cópia ao duplicar bot', async () => {
     if (request.method === 'POST' && path.endsWith('/duplicate')) return json(copy, 201)
     if (path.endsWith('/health')) return json({ status: 'ok', message: 'Funcionando', last_run_status: null, last_run_at: null, credential_issues: [], group_issues: [] })
     if (path === '/api/niches') return json([])
+    if (path === '/api/niches/catalog') return json(nicheCatalog)
     if (path === '/api/phones/mirror-sources') return json(mirrorSources)
     if (path === '/api/phones') return json({ items: [phone], total: 1, page: 1, page_size: 100 })
     return json({ items: [bot], total: 1, page: 1, page_size: 100 })
@@ -449,6 +492,7 @@ it('mantém o erro 422 de risco de ban junto ao campo de ritmo', async () => {
     if (request.method === 'PATCH') return json({ error: { message: 'Este ritmo aumenta o risco de banimento do número', fields: { 'settings.pacing.max_ofertas_por_hora': 'acima do limite seguro' } } }, 422)
     if (path === '/api/bots/bot-1') return json(bot)
     if (path === '/api/niches') return json([])
+    if (path === '/api/niches/catalog') return json(nicheCatalog)
     if (path === '/api/phones/mirror-sources') return json(mirrorSources)
     if (path === '/api/phones') return json({ items: [phone], total: 1, page: 1, page_size: 100 })
     if (path === '/api/groups') return json({ items: [group], total: 1, page: 1, page_size: 200 })
@@ -475,6 +519,7 @@ it('marca um canal de origem só deste bot', async () => {
     const path = new URL(request.url).pathname
     if (path === '/api/bots/bot-1') return json(bot)
     if (path === '/api/niches') return json([])
+    if (path === '/api/niches/catalog') return json(nicheCatalog)
     if (path === '/api/phones/mirror-sources') return json(mirrorSources)
     if (path.endsWith('/runs')) return json({ items: [], total: 0, page: 1, page_size: 25 })
     if (path.endsWith('/health')) return json({ status: 'ok', message: 'Funcionando' })

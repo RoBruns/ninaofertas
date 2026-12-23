@@ -159,6 +159,9 @@ nina-worker (APScheduler) ──────────────── nina-
   o token cifrado do telefone. Sem token ou após 401, usa a chave geral (retry só
   em 401, uma vez). Número pode ser null até conectar, preenchido por `ownerJid`.
 - **Cupom** só entra na mensagem se for código digitável (4–16 letras/números).
+- **Nicho** (ADR-050): nichos prontos de `core/nichos.py` marcados no bot
+  (`filters.nichos`) + palavras extras (`palavras_chave`); `!` no fim = palavra
+  inteira. Nada marcado = lista padrão de casa. `bloquear_produtos` vence.
 
 ## Convenções
 

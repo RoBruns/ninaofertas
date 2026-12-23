@@ -230,7 +230,7 @@ operador deve pausá-lo antes de remover esses vínculos.
   "schema_version": 1,
   "filters": { "preco_minimo": 20, "preco_maximo": 5000, "desconto_minimo": 15,
                "lojas": ["Mercado Livre","Shopee"], "categorias_meli": ["MLB1574"],
-               "termos_busca": [], "palavras_chave": [], "bloquear_produtos": [],
+               "termos_busca": [], "nichos": ["casa"], "palavras_chave": [], "bloquear_produtos": [],
                "bloquear_termos": [], "excecoes_bloqueio": [],
                "max_vendas": 20, "max_idade_oferta_horas": 0 },
   "pacing":  { "max_ofertas_por_ciclo": 1, "intervalo_minutos_entre_ofertas": 5,
@@ -244,6 +244,14 @@ operador deve pausá-lo antes de remover esses vínculos.
   "attribution": { "ml_tag": "nina_casa" }
 }
 ```
+
+**Nicho (ADR-050).** `filters.nichos` guarda ids do catálogo fixo
+(`GET /api/niches/catalog` → `[{id, nome, palavras}]`, igual para todas as
+contas); id desconhecido → 422. O nicho passa se o nome do produto tiver uma
+palavra dos nichos marcados ou de `palavras_chave` (palavras extras). Nada
+marcado e nenhuma palavra = lista padrão de casa e beleza. Palavra terminada
+em `!` só casa a palavra inteira. `bloquear_produtos` vence o nicho.
+`GET /api/v3/mirror-inbox` aceita `bot_id` para ver a esteira de um bot.
 
 `attribution.ml_tag` é opcional e identifica o bot nos agregados do Mercado
 Livre. Aceita de 3 a 40 caracteres (`a-z`, `0-9`, `_` e `-`). A etiqueta precisa
