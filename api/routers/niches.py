@@ -29,7 +29,7 @@ def _response(niche: Niche) -> NicheResponse:
     return NicheResponse(id=niche.id, slug=niche.slug, name=niche.name)
 
 
-@router.get("", response_model=list[NicheResponse])
+@router.get("")
 def list_niches(
     user: Annotated[User, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_db)],
@@ -42,7 +42,7 @@ def list_niches(
     ]
 
 
-@router.get("/catalog", response_model=list[NicheCatalogItem])
+@router.get("/catalog")
 def niche_catalog(_user: Annotated[User, Depends(get_current_user)]) -> list[NicheCatalogItem]:
     return [
         NicheCatalogItem(id=nicho.id, nome=nicho.nome, palavras=list(nicho.palavras))
@@ -50,7 +50,7 @@ def niche_catalog(_user: Annotated[User, Depends(get_current_user)]) -> list[Nic
     ]
 
 
-@router.post("", response_model=NicheResponse, status_code=201, dependencies=[Depends(limit_authenticated_write)])
+@router.post("", status_code=201, dependencies=[Depends(limit_authenticated_write)])
 def create_niche(
     payload: NicheCreate,
     request: Request,
@@ -68,7 +68,7 @@ def create_niche(
     return response
 
 
-@router.patch("/{niche_id}", response_model=NicheResponse, dependencies=[Depends(limit_authenticated_write)])
+@router.patch("/{niche_id}", dependencies=[Depends(limit_authenticated_write)])
 def update_niche(
     niche_id: int,
     payload: NicheUpdate,

@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from api.deps import get_current_user, get_db, limit_authenticated_write, require_role
 from api.errors import APIError
@@ -64,89 +65,81 @@ from core.settings import settings
 router = APIRouter(prefix="/v3", tags=["v3"])
 Operator = Annotated[User, Depends(require_role("operator", "admin"))]
 
+_CUPOM_NAO_ENCONTRADO = "Cupom não encontrado"
+_MONITOR_NAO_ENCONTRADO = "Monitor não encontrado"
 
-@router.get("/decisions", response_model=DecisionsResponse)
-def decisions(
-    user: Annotated[User, Depends(get_current_user)],
-    session: Annotated[Session, Depends(get_db)],
-) -> DecisionsResponse:
-    owner = user.tenant_id
-    pending = int(
-        session.scalar(
-            select(func.count())
-            .select_from(MirrorInbox)
-            .where(MirrorInbox.owner_id == owner, MirrorInbox.status == "pending")
-        )
-        or 0
-    )
-    open_alerts = int(
-        session.scalar(
-            select(func.count())
-            .select_from(Alert)
-            .where(Alert.owner_id == owner, Alert.status.in_(("open", "acknowledged")))
-        )
-        or 0
-    )
-    cups = int(
-        session.scalar(
-            select(func.count())
-            .select_from(CouponRadar)
-            .where(CouponRadar.owner_id == owner, CouponRadar.status == "ativo")
-        )
-        or 0
-    )
-    vip_waiting = int(
-        session.scalar(
-            select(func.count())
-            .select_from(VipRequest)
-            .where(VipRequest.owner_id == owner, VipRequest.status == "waiting")
-        )
-        or 0
-    )
-    monitors_hit = int(
-        session.scalar(
-            select(func.count())
-            .select_from(PriceMonitor)
-            .where(PriceMonitor.owner_id == owner, PriceMonitor.status == "alvo_atingido")
-        )
-        or 0
-    )
 
+def _contar(session: Session, modelo: type, *condicoes: ColumnElement[bool]) -> int:
+    return int(session.scalar(select(func.count()).select_from(modelo).where(*condicoes)) or 0)
+
+
+def _decisao(id_: str, severity: str, title: str, detail: str, href: str) -> DecisionItem:
+    return DecisionItem(id=id_, severity=severity, title=title, detail=detail, href=href)
+
+
+def _decisoes_de_contagem(stats: DecisionsStats) -> list[DecisionItem]:
     items: list[DecisionItem] = []
-    if pending:
+    if stats.mirror_pending:
         items.append(
-            DecisionItem(
-                id="mirror-pending",
-                severity="urgent" if pending > 20 else "warn",
-                title=f"{pending} oferta(s) na esteira do espelho",
-                detail="Revise ou deixe o worker drenar a fila.",
-                href="/esteira",
+            _decisao(
+                "mirror-pending",
+                "urgent" if stats.mirror_pending > 20 else "warn",
+                f"{stats.mirror_pending} oferta(s) na esteira do espelho",
+                "Revise ou deixe o worker drenar a fila.",
+                "/esteira",
             )
         )
-    if open_alerts:
+    if stats.open_alerts:
         items.append(
-            DecisionItem(
-                id="alerts",
-                severity="urgent",
-                title=f"{open_alerts} alerta(s) abertos",
-                detail="Credencial, telefone ou freio podem estar travando o envio.",
-                href="/alertas",
+            _decisao(
+                "alerts",
+                "urgent",
+                f"{stats.open_alerts} alerta(s) abertos",
+                "Credencial, telefone ou freio podem estar travando o envio.",
+                "/alertas",
             )
         )
+    return items
+
+
+def _decisoes_de_espera(stats: DecisionsStats) -> list[DecisionItem]:
+    items: list[DecisionItem] = []
+    if stats.vip_waiting:
+        items.append(
+            _decisao(
+                "vip",
+                "info",
+                f"{stats.vip_waiting} pedido(s) VIP aguardando",
+                "Batemos desejo × catálogo quando houver oferta na faixa.",
+                "/vip",
+            )
+        )
+    if stats.monitors_hit:
+        items.append(
+            _decisao(
+                "monitor",
+                "warn",
+                f"{stats.monitors_hit} monitor(es) no preço-alvo",
+                "Confira e dispare se ainda valer a pena.",
+                "/monitor",
+            )
+        )
+    return items
+
+
+def _decisoes_de_problemas(session: Session, owner: UUID) -> list[DecisionItem]:
+    items: list[DecisionItem] = []
     offline = session.scalars(
-        select(Phone).where(
-            Phone.owner_id == owner,
-            Phone.status != "connected",
-        )
+        select(Phone).where(Phone.owner_id == owner, Phone.status != "connected")
     ).all()
     for phone in offline[:5]:
         items.append(
-            DecisionItem(
-                id=f"phone-{phone.id}",
-                severity="urgent",
-                title=f"Telefone {phone.label} offline",
-                detail=f"Status: {phone.status}. Reconecte o QR na Evolution.",
-                href="/telefones",
+            _decisao(
+                f"phone-{phone.id}",
+                "urgent",
+                f"Telefone {phone.label} offline",
+                f"Status: {phone.status}. Reconecte o QR na Evolution.",
+                "/telefones",
             )
         )
     bad_creds = session.scalars(
@@ -159,54 +152,60 @@ def decisions(
     ).all()
     for cred in bad_creds[:5]:
         items.append(
-            DecisionItem(
-                id=f"cred-{cred.id}",
-                severity="urgent",
-                title="Credencial de afiliado com problema",
-                detail=cred.last_error or f"Status {cred.status}",
-                href="/contas",
+            _decisao(
+                f"cred-{cred.id}",
+                "urgent",
+                "Credencial de afiliado com problema",
+                cred.last_error or f"Status {cred.status}",
+                "/contas",
             )
         )
-    if vip_waiting:
-        items.append(
-            DecisionItem(
-                id="vip",
-                severity="info",
-                title=f"{vip_waiting} pedido(s) VIP aguardando",
-                detail="Batemos desejo × catálogo quando houver oferta na faixa.",
-                href="/vip",
-            )
-        )
-    if monitors_hit:
-        items.append(
-            DecisionItem(
-                id="monitor",
-                severity="warn",
-                title=f"{monitors_hit} monitor(es) no preço-alvo",
-                detail="Confira e dispare se ainda valer a pena.",
-                href="/monitor",
-            )
-        )
-    if not items:
-        items.append(
-            DecisionItem(
-                id="ok",
-                severity="info",
-                title="Nada urgente agora",
-                detail="Espelho, alertas e canais estão calmos.",
-                href="/esteira",
-            )
-        )
-    return DecisionsResponse(
-        items=items,
-        stats=DecisionsStats(
-            mirror_pending=pending,
-            open_alerts=open_alerts,
-            cups_active=cups,
-            vip_waiting=vip_waiting,
-            monitors_hit=monitors_hit,
+    return items
+
+
+@router.get("/decisions", response_model=DecisionsResponse)
+def decisions(
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db)],
+) -> DecisionsResponse:
+    owner = user.tenant_id
+    stats = DecisionsStats(
+        mirror_pending=_contar(
+            session, MirrorInbox, MirrorInbox.owner_id == owner, MirrorInbox.status == "pending"
+        ),
+        open_alerts=_contar(
+            session, Alert, Alert.owner_id == owner, Alert.status.in_(("open", "acknowledged"))
+        ),
+        cups_active=_contar(
+            session, CouponRadar, CouponRadar.owner_id == owner, CouponRadar.status == "ativo"
+        ),
+        vip_waiting=_contar(
+            session, VipRequest, VipRequest.owner_id == owner, VipRequest.status == "waiting"
+        ),
+        monitors_hit=_contar(
+            session,
+            PriceMonitor,
+            PriceMonitor.owner_id == owner,
+            PriceMonitor.status == "alvo_atingido",
         ),
     )
+    # A ordem das decisões é a que o dashboard mostra: contagens, problemas, esperas.
+    items = [
+        *_decisoes_de_contagem(stats),
+        *_decisoes_de_problemas(session, owner),
+        *_decisoes_de_espera(stats),
+    ]
+    if not items:
+        items.append(
+            _decisao(
+                "ok",
+                "info",
+                "Nada urgente agora",
+                "Espelho, alertas e canais estão calmos.",
+                "/esteira",
+            )
+        )
+    return DecisionsResponse(items=items, stats=stats)
 
 
 @router.get("/mirror-inbox", response_model=PaginatedResponse[MirrorInboxItem])
@@ -411,7 +410,7 @@ def patch_coupon(
         )
     )
     if row is None:
-        raise APIError(404, "NOT_FOUND", "Cupom não encontrado")
+        raise APIError(404, "NOT_FOUND", _CUPOM_NAO_ENCONTRADO)
     for key, value in payload.model_dump(exclude_unset=True).items():
         if key == "store" and value is not None:
             value = normalizar_loja(value)
@@ -440,7 +439,7 @@ def delete_coupon(
         )
     )
     if row is None:
-        raise APIError(404, "NOT_FOUND", "Cupom não encontrado")
+        raise APIError(404, "NOT_FOUND", _CUPOM_NAO_ENCONTRADO)
     session.delete(row)
     session.commit()
 
@@ -502,7 +501,7 @@ def dispatch_coupon(
         )
     )
     if row is None:
-        raise APIError(404, "NOT_FOUND", "Cupom não encontrado")
+        raise APIError(404, "NOT_FOUND", _CUPOM_NAO_ENCONTRADO)
     if payload.link:
         row.url = payload.link.strip()[:500]
         row.updated_at = relogio.agora_banco()
@@ -704,7 +703,7 @@ def patch_monitor(
         )
     )
     if row is None:
-        raise APIError(404, "NOT_FOUND", "Monitor não encontrado")
+        raise APIError(404, "NOT_FOUND", _MONITOR_NAO_ENCONTRADO)
     for key, value in payload.model_dump(exclude_unset=True).items():
         setattr(row, key, value)
     row.updated_at = relogio.agora_banco()
@@ -730,7 +729,7 @@ def check_monitor(
         )
     )
     if row is None:
-        raise APIError(404, "NOT_FOUND", "Monitor não encontrado")
+        raise APIError(404, "NOT_FOUND", _MONITOR_NAO_ENCONTRADO)
     from worker.price_monitors import checar_um
 
     checar_um(row)
@@ -755,7 +754,7 @@ def delete_monitor(
         )
     )
     if row is None:
-        raise APIError(404, "NOT_FOUND", "Monitor não encontrado")
+        raise APIError(404, "NOT_FOUND", _MONITOR_NAO_ENCONTRADO)
     session.delete(row)
     session.commit()
 
