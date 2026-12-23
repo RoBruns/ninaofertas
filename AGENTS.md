@@ -165,6 +165,9 @@ nina-worker (APScheduler) ──────────────── nina-
 - **Preço no espelho** (ADR-051): desconto mínimo e faixa de preço só barram no
   espelho com `filters.espelho_filtra_preco=true` (padrão false). Frete e
   cashback nunca são lidos como preço. Cupom não passa por essa checagem.
+- **Nicho por fonte e nota** (ADR-052): `mirror.nicho_por_fonte` (por bot)
+  libera o nicho para ofertas do grupo de origem, se o nicho estiver marcado;
+  bloqueios continuam valendo. `filters.nota_minima` 0 = desligada.
 
 ## Convenções
 

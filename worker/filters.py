@@ -557,18 +557,56 @@ def _motivo_preco_espelho(precos: PrecosMensagem | None, filtros: dict) -> str |
     return None
 
 
+_LOJAS_NOTA_CHEIA = frozenset({"mercado livre", "amazon", "magalu"})
+_LOJAS_NOTA_MEIA = frozenset({"shopee"})
+
+
+class DadosNota(NamedTuple):
+    """O que a mensagem espelhada mostra além do preço, para a nota."""
+
+    titulo: str
+    tem_foto: bool
+    cupom: str | None = None
+
+
+def nota_oferta_espelho(
+    precos: PrecosMensagem, dados: DadosNota, loja: str
+) -> tuple[int, list[tuple[str, int, int]]]:
+    """Nota de 0 a 100, a mesma conta do Pega Oferta: (nota, [(parte, pontos, máximo)])."""
+    atual, anterior = precos.atual, precos.anterior
+    confirmado = bool(atual and anterior and anterior > atual)
+    desconto = round((anterior - atual) / anterior * 100) if confirmado else 0
+    loja_n = (loja or "").lower()
+    titulo = (dados.titulo or "").strip()
+    partes = [
+        # 60% ou mais de desconto já vale os 50 pontos.
+        ("Desconto", round(min(desconto, 60) / 60 * 50), 50),
+        ("Preço antigo confirmado", 10 if confirmado else 0, 10),
+        ("Cupom", 10 if (dados.cupom or "").strip() else 0, 10),
+        ("Foto", 10 if dados.tem_foto else 0, 10),
+        ("Loja", 10 if loja_n in _LOJAS_NOTA_CHEIA else 5 if loja_n in _LOJAS_NOTA_MEIA else 0, 10),
+        ("Título claro", 10 if 15 <= len(titulo) <= 140 else 0, 10),
+    ]
+    return min(100, sum(pontos for _, pontos, _ in partes)), partes
+
+
 def passa_filtros_espelho(
     oferta: OfertaCapturada,
     filtros: dict,
     *,
     texto_nicho: str | None = None,
     precos: PrecosMensagem | None = None,
+    nicho_fonte: str | None = None,
+    dados_nota: DadosNota | None = None,
 ) -> tuple[bool, str]:
-    """Gate do espelho: bloqueios, lojas, nicho e, se ligado, preço/desconto.
+    """Gate do espelho: bloqueios, lojas, nicho e, se ligados, preço/desconto e nota.
 
     Preço e desconto só valem com `espelho_filtra_preco` (desligado por padrão):
     mensagem de WhatsApp nem sempre traz preço legível. Nicho = palavras dos
     nichos escolhidos + palavras extras; nada escolhido cai no foco casa padrão.
+    `nicho_fonte` (nicho marcado para o grupo de origem) libera o nicho sem
+    palavra, se esse nicho estiver marcado no bot; bloqueios continuam valendo.
+    Cupom chega sem `precos` e sem `dados_nota`: não passa por preço nem nota.
 
     Bloqueios olham `oferta.nome` (mensagem inteira); o nicho olha só
     `texto_nicho` (nome do produto), senão "cozinha" numa linha qualquer
@@ -588,7 +626,12 @@ def passa_filtros_espelho(
 
     termos = termos_nicho(filtros)
     casou = _contem_alguma(alvo_nicho, termos) if termos else None
-    if termos and not casou:
+    pela_fonte = (
+        nicho_fonte
+        if not casou and nicho_fonte and nicho_fonte in (filtros.get("nichos") or [])
+        else None
+    )
+    if termos and not casou and not pela_fonte:
         n = alvo_nicho.lower().replace("á", "a")
         bomba_auto = (
             filtros.get("nicho") == "auto"
@@ -600,7 +643,14 @@ def passa_filtros_espelho(
             return False, "fora do nicho do grupo (nenhum termo casou)"
     if motivo_preco := _motivo_preco_espelho(precos, filtros):
         return False, motivo_preco
-    return True, f"nicho:{casou}" if casou else ""
+    nota_minima = int(filtros.get("nota_minima") or 0)
+    if nota_minima > 0 and precos is not None and dados_nota is not None:
+        nota, _partes = nota_oferta_espelho(precos, dados_nota, oferta.loja)
+        if nota < nota_minima:
+            return False, f"nota {nota} (mínimo {nota_minima})"
+    if casou:
+        return True, f"nicho:{casou}"
+    return True, f"fonte:{pela_fonte}" if pela_fonte else ""
 
 
 # Linhas de origem que não entram no título (convite, aviso, CTA vazio…).

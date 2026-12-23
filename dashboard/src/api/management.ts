@@ -27,7 +27,7 @@ export type UserResponse = components['schemas']['UserResponse']
 export const defaultSettings: BotSettings = {
   schema_version: 1,
   filters: {
-    preco_minimo: 20, preco_maximo: 5000, desconto_minimo: 15, espelho_filtra_preco: false,
+    preco_minimo: 20, preco_maximo: 5000, desconto_minimo: 15, espelho_filtra_preco: false, nota_minima: 0,
     lojas: [], categorias_meli: [], termos_busca: [], nichos: [], palavras_chave: [],
     bloquear_produtos: [], bloquear_termos: [], excecoes_bloqueio: [],
     origem_produtos: 'novidades', min_vendas: 100, comissao_minima_reais: 0, prioridade_loja: 'alternar',
@@ -48,6 +48,7 @@ export const defaultSettings: BotSettings = {
   mirror: {
     enabled: true,
     source_group_names: [],
+    nicho_por_fonte: {},
   },
 }
 

@@ -260,6 +260,12 @@ no espelho; cada um só barra se for maior que 0. Ligado, sai a oferta sem preç
 na mensagem; sem preço antigo, o desconto conta 0%. Cupom não passa por essa
 checagem. Frete e cashback nunca são lidos como preço.
 
+**Nicho por fonte e nota (ADR-052).** `mirror.nicho_por_fonte` é um objeto
+`{"Nome do grupo de origem": "<id do catálogo>"}` (até 40; id desconhecido →
+422): a oferta dessa fonte passa no nicho sem palavra no nome, se o nicho
+estiver em `filters.nichos`. `filters.nota_minima` (0 a 100, padrão 0 = não
+filtra) barra oferta espelhada com nota menor; cupom não é avaliado.
+
 `attribution.ml_tag` é opcional e identifica o bot nos agregados do Mercado
 Livre. Aceita de 3 a 40 caracteres (`a-z`, `0-9`, `_` e `-`). A etiqueta precisa
 ser criada previamente no painel de afiliados do Mercado Livre; a API do ML não

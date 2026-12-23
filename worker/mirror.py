@@ -25,7 +25,8 @@ from core.mirror_media import (
 )
 from core.mirror_webhook import ensure_listen_webhooks
 from core.models import MirrorInbox, Phone
-from core.nichos import nicho_da_palavra
+from core.mirror_match import nicho_da_fonte
+from core.nichos import NICHOS_POR_ID, nicho_da_palavra
 from core.platforms import affiliate
 from core.platforms.base import OfertaCapturada
 from core.product_key import chave_produto
@@ -331,6 +332,14 @@ def processar_pendentes() -> int:
                     nome_nicho if eh_cupom else filters.texto_nicho_espelho(item.body_text)
                 )
                 precos_msg = None if eh_cupom else filters.ler_precos_mensagem(item.body_text)
+                nicho_fonte = nicho_da_fonte(
+                    item.source_group_name, (filtros.get("mirror") or {}).get("nicho_por_fonte")
+                )
+                dados_nota = None if eh_cupom else filters.DadosNota(
+                    titulo=titulo,
+                    tem_foto=bool(item.has_media),
+                    cupom=filters.extrair_cupom_mensagem(item.body_text),
+                )
                 passou_nicho = False
                 motivo_nicho = "fora do nicho do grupo"
                 link_nicho = links_ok[0]
@@ -344,7 +353,12 @@ def processar_pendentes() -> int:
                         categoria="espelho",
                     )
                     ok_nicho, motivo_nicho = filters.passa_filtros_espelho(
-                        oferta_nicho, filtros, texto_nicho=texto_nicho, precos=precos_msg
+                        oferta_nicho,
+                        filtros,
+                        texto_nicho=texto_nicho,
+                        precos=precos_msg,
+                        nicho_fonte=nicho_fonte,
+                        dados_nota=dados_nota,
                     )
                     if ok_nicho:
                         passou_nicho = True
@@ -370,6 +384,8 @@ def processar_pendentes() -> int:
                     "link": link_nicho,
                     "sku": sku[:120],
                     "preco": float(preco or 0.0),
+                    "motivo_nicho": motivo_nicho,
+                    "texto_nicho": texto_nicho,
                 }
 
         vencedores = vencedores_do_lote(lote_chaves) if lote_chaves else set()
@@ -397,6 +413,8 @@ def processar_pendentes() -> int:
             link_nicho = prep["link"]
             sku = prep["sku"]
             preco = prep["preco"]
+            motivo_nicho = prep["motivo_nicho"]
+            texto_nicho = prep["texto_nicho"]
             grupos = list(runtime.group_ids)
             dedup_horas = int(filtros.get("dedup_horas_produto") or 24)
 
@@ -673,11 +691,27 @@ def processar_pendentes() -> int:
                     origem_palavra = (
                         f"{palavra}, do nicho {nicho_palavra}" if nicho_palavra else palavra
                     )
+                    nicho_fonte_enviado = (
+                        NICHOS_POR_ID[motivo_nicho.removeprefix("fonte:")].nome
+                        if motivo_nicho.startswith("fonte:")
+                        and motivo_nicho.removeprefix("fonte:") in NICHOS_POR_ID
+                        else None
+                    )
+                    if palavra:
+                        mensagem_envio = (
+                            f"Oferta espelhada enviada (passou pela palavra: {origem_palavra})"
+                        )
+                    elif nicho_fonte_enviado:
+                        mensagem_envio = (
+                            "Oferta espelhada enviada (passou pelo grupo de origem, "
+                            f"do nicho {nicho_fonte_enviado})"
+                        )
+                        nicho_palavra = nicho_fonte_enviado
+                    else:
+                        mensagem_envio = "Oferta espelhada enviada"
                     telemetry.registrar_evento(
                         "mirror_sent",
-                        f"Oferta espelhada enviada (passou pela palavra: {origem_palavra})"
-                        if palavra
-                        else "Oferta espelhada enviada",
+                        mensagem_envio,
                         bot_id=runtime.id,
                         level="info",
                         detail={

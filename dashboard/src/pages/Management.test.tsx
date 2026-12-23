@@ -16,7 +16,7 @@ import { PhonesGroups } from './PhonesGroups'
 const admin: User = { tenant: { id: 'tenant-1', name: 'Opera\u00e7\u00e3o Nina', is_internal: true }, is_platform_admin: true, id: 'user-1', email: 'admin@nina.test', name: 'Admin', role: 'admin', is_active: true, last_login_at: null, created_at: '2026-09-23T10:00:00Z' }
 const bot: Bot = { is_test: false, archived_at: null, test_source_bot_id: null,
   id: 'bot-1', name: 'Bot Casa', slug: 'bot-casa', niche_id: null, phone_id: 'phone-1', status: 'paused', group_ids: ['group-1'], account_ids: [], message_template: null,
-  settings: { schema_version: 1, filters: { preco_minimo: 20, preco_maximo: 5000, desconto_minimo: 15, espelho_filtra_preco: false, max_vendas: 20, origem_produtos: 'novidades', min_vendas: 100, comissao_minima_reais: 0, prioridade_loja: 'alternar', publico_alvo: '', classificador_publico: 'jev', relevancia_minima: 0.6, max_idade_oferta_horas: 0, uma_loja_por_ciclo: false, ml_ignora_desconto_e_vendas: false, ml_categoria_dispensa_nicho: false }, pacing: { max_ofertas_por_ciclo: 1, intervalo_minutos_entre_ofertas: 5, max_ofertas_por_rajada: 3, janela_rajada_minutos: 15, pausa_entre_rajadas_minutos: 35, max_ofertas_por_hora: 6, max_ofertas_por_dia: 80, max_ofertas_globais_por_hora: 8, max_ofertas_globais_por_dia: 90, dedup_horas_produto: 24 },   content: { recado_instagram: false, aceitar_cupons: true, aceitar_campanhas: false, cupom_venda_indireta: true, max_cupons_por_dia: 2, intervalo_cupom_minutos: 90, cupons_meli: [], produtos_meli: [], baseline_ciclos: 5, cartao_so_foto: false }, schedule: { check_interval: 60, quiet_hours: { start: '23:00', end: '07:00' } } },
+  settings: { schema_version: 1, filters: { preco_minimo: 20, preco_maximo: 5000, desconto_minimo: 15, espelho_filtra_preco: false, nota_minima: 0, max_vendas: 20, origem_produtos: 'novidades', min_vendas: 100, comissao_minima_reais: 0, prioridade_loja: 'alternar', publico_alvo: '', classificador_publico: 'jev', relevancia_minima: 0.6, max_idade_oferta_horas: 0, uma_loja_por_ciclo: false, ml_ignora_desconto_e_vendas: false, ml_categoria_dispensa_nicho: false }, pacing: { max_ofertas_por_ciclo: 1, intervalo_minutos_entre_ofertas: 5, max_ofertas_por_rajada: 3, janela_rajada_minutos: 15, pausa_entre_rajadas_minutos: 35, max_ofertas_por_hora: 6, max_ofertas_por_dia: 80, max_ofertas_globais_por_hora: 8, max_ofertas_globais_por_dia: 90, dedup_horas_produto: 24 },   content: { recado_instagram: false, aceitar_cupons: true, aceitar_campanhas: false, cupom_venda_indireta: true, max_cupons_por_dia: 2, intervalo_cupom_minutos: 90, cupons_meli: [], produtos_meli: [], baseline_ciclos: 5, cartao_so_foto: false }, schedule: { check_interval: 60, quiet_hours: { start: '23:00', end: '07:00' } } },
   last_run_at: null, last_success_at: null, created_at: '2026-09-23T10:00:00Z', updated_at: '2026-09-23T10:00:00Z',
 }
 const phone: Phone = { has_instance_token: false, instance_token_fingerprint: null, role: 'send', mirror_sources: [], id: 'phone-1', label: 'Principal', number: '5511999999999', evolution_instance: 'nina', status: 'connected', last_seen_at: null, created_at: '2026-09-23T10:00:00Z' }
@@ -250,6 +250,35 @@ it('preço e desconto no espelho começam desligados e ligam com aviso do que sa
   await user.click(screen.getByRole('button', { name: 'Salvar alterações' }))
   expect(await screen.findByText('Bot salvo.')).toBeInTheDocument()
   expect(saved).toMatchObject({ settings: { filters: { espelho_filtra_preco: true, desconto_minimo: 30 } } })
+})
+
+it('liga grupo de origem a um nicho marcado, define nota mínima e resume na frase do topo', async () => {
+  const user = userEvent.setup()
+  let saved: unknown
+  mirrorSources = [{ name: 'Promo Casinha', phone_id: 'phone-2', phone_label: 'Escuta 1' }]
+  vi.stubGlobal('fetch', vi.fn(async (request: Request) => {
+    const path = new URL(request.url).pathname
+    if (request.method === 'PATCH') { saved = await request.json(); return json(bot) }
+    if (path === '/api/bots/bot-1') return json(bot)
+    if (path === '/api/niches') return json([])
+    if (path === '/api/niches/catalog') return json(nicheCatalog)
+    if (path === '/api/phones/mirror-sources') return json(mirrorSources)
+    if (path === '/api/phones') return json({ items: [phone] })
+    if (path === '/api/groups') return json({ items: [group] })
+    if (path === '/api/accounts' || path.endsWith('/runs') || path.endsWith('/config-backups')) return json({ items: [] })
+    return json({ status: 'ok', message: 'Funcionando', credential_issues: [], group_issues: [] })
+  }))
+  render(<Providers><MemoryRouter initialEntries={['/bots/bot-1']}><Routes><Route path="/bots/:id" element={<BotDetail />} /></Routes></MemoryRouter></Providers>)
+  expect(await screen.findByText(/Marque nichos em “O que passa”/)).toBeInTheDocument()
+  expect(screen.getByText('Lista padrão de casa e beleza · até 6 por hora e 80 por dia')).toBeInTheDocument()
+  await user.click(await screen.findByRole('button', { name: 'Casa & Cozinha' }))
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Promo Casinha' }), 'casa')
+  await user.clear(screen.getByLabelText(/^Nota mínima/))
+  await user.type(screen.getByLabelText(/^Nota mínima/), '60')
+  expect(screen.getByText('Casa & Cozinha · nota mínima 60 · até 6 por hora e 80 por dia')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Salvar alterações' }))
+  expect(await screen.findByText('Bot salvo.')).toBeInTheDocument()
+  expect(saved).toMatchObject({ settings: { filters: { nichos: ['casa'], nota_minima: 60 }, mirror: { nicho_por_fonte: { 'Promo Casinha': 'casa' } } } })
 })
 
 it('configura origem e vendas mínimas sem alterar o padrão dos bots existentes', async () => {

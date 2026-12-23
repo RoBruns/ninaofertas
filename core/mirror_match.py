@@ -37,3 +37,18 @@ def nome_na_allowlist(nome: str | None, allowlist: list[str]) -> bool:
         if padrao == alvo or padrao in alvo or alvo in padrao:
             return True
     return False
+
+
+def nicho_da_fonte(nome: str | None, nicho_por_fonte: dict[str, str] | None) -> str | None:
+    """Id do nicho marcado para o grupo de origem; nome igual vence nome parecido."""
+    if not nome or not nicho_por_fonte:
+        return None
+    alvo = normalizar_nome_grupo(nome)
+    parecido: str | None = None
+    for fonte, nicho in nicho_por_fonte.items():
+        padrao = normalizar_nome_grupo(fonte)
+        if padrao == alvo:
+            return nicho
+        if parecido is None and nome_na_allowlist(nome, [fonte]):
+            parecido = nicho
+    return parecido

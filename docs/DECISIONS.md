@@ -1011,3 +1011,34 @@ Decisão:
 mínimo 15% e começariam a perder ofertas sem preço antigo sem o dono pedir;
 campos separados para o espelho — duplicaria configuração que o dono já
 entende como "o que passa".
+
+## ADR-052 — Nicho por grupo de origem, nota mínima e frase-resumo
+**Data:** 2026-12-23 · **Status:** aceita · **Decisor:** dono
+
+Terceira fase da comparação com o Pega Oferta. No Pega, a fonte tem um nicho
+("PROMO CASINHA" é Casa) e a oferta dela entra no nicho mesmo sem palavra no
+título; há uma nota de 0 a 100 com "nota mínima"; e cada grupo mostra uma
+frase com o que ele recebe.
+
+Decisão:
+- `mirror.nicho_por_fonte` (grupo de origem → id do catálogo), **por bot**:
+  as fontes de conta interna alimentam todas as contas, então o nicho não
+  pode ficar no telefone de escuta. O nome casa como na lista de fontes (sem
+  acento/emoji, nome parecido vale; nome igual vence). A fonte só libera o
+  nicho se ele estiver marcado no bot; bloqueios, lojas, preço e nota
+  continuam valendo. Id desconhecido → 422.
+- `filters.nota_minima` (0 a 100, padrão 0 = não filtra), mesma conta do
+  Pega: desconto até 50 (60% vale tudo), preço antigo confirmado, cupom, foto
+  (a mensagem de origem trouxe imagem), loja (ML/Amazon/Magalu 10, Shopee 5)
+  e título de 15 a 140 letras, 10 cada. Cupom não é avaliado, como na
+  checagem de preço (ADR-051).
+- Frase-resumo no topo da ficha do bot (nichos, preço se ligado no espelho,
+  nota, ritmo), atualizada enquanto se edita.
+- O `mirror_sent` diz quando a oferta passou pelo grupo de origem e passa a
+  usar o motivo e o produto do próprio item (antes, com mais de um item no
+  lote, mostrava os do último item avaliado).
+- Freio anti-ban inalterado.
+
+**Alternativas:** nota só nas redes sociais, como no Pega — o Nina não tem
+redes sociais; o dono pediu a nota por bot. Nicho no telefone de escuta —
+um cliente mudaria o nicho das fontes da conta interna para todos.
