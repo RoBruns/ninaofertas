@@ -10,8 +10,9 @@ from api.audit import record_audit
 from api.deps import get_current_user, get_db, limit_authenticated_write, require_role
 from api.errors import APIError
 from api.ratelimit import client_ip
-from api.schemas.niche import NicheCreate, NicheResponse, NicheUpdate
+from api.schemas.niche import NicheCatalogItem, NicheCreate, NicheResponse, NicheUpdate
 from core.models import Bot, Niche, User
+from core.nichos import NICHOS
 
 router = APIRouter(prefix="/niches", tags=["niches"])
 AdminUser = Annotated[User, Depends(require_role("admin"))]
@@ -38,6 +39,14 @@ def list_niches(
         for item in session.scalars(
             select(Niche).where(Niche.owner_id == user.tenant_id).order_by(Niche.name.asc())
         )
+    ]
+
+
+@router.get("/catalog", response_model=list[NicheCatalogItem])
+def niche_catalog(_user: Annotated[User, Depends(get_current_user)]) -> list[NicheCatalogItem]:
+    return [
+        NicheCatalogItem(id=nicho.id, nome=nicho.nome, palavras=list(nicho.palavras))
+        for nicho in NICHOS
     ]
 
 

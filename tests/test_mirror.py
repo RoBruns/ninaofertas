@@ -207,7 +207,7 @@ def test_passa_filtros_espelho_nicho_sem_preco():
     )
     assert ok
     bad, motivo = passa_filtros_espelho(
-        OfertaCapturada(nome="Pneu aro 15 esportivo", preco=0.0, loja="shopee", url="https://shopee.com.br/a"),
+        OfertaCapturada(nome="Mouse gamer RGB 7200dpi", preco=0.0, loja="shopee", url="https://shopee.com.br/a"),
         filtros,
     )
     assert not bad

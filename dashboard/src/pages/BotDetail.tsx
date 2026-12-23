@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Copy, Pause, Play, Power, ScrollText } from 'lucide-react'
+import { ArrowLeft, Copy, Pause, Play, Power, ScrollText, Workflow } from 'lucide-react'
 import type { components } from '../api/schema'
 import { api, apiFailure, ApiError } from '../api/client'
 import { defaultSettings, errorMessage, type Account, type BotSettings, type Group, type Niche, type Phone } from '../api/management'
@@ -19,6 +19,7 @@ import { WhatsAppText } from '../components/WhatsAppText'
 
 type Pacing = components['schemas']['Pacing']
 type Filters = components['schemas']['Filters']
+type NicheCatalogItem = components['schemas']['NicheCatalogItem']
 const pacingFields: ReadonlyArray<readonly [keyof Pacing, string]> = [
   ['max_ofertas_por_ciclo', 'Máximo por ciclo'],
   ['intervalo_minutos_entre_ofertas', 'Intervalo entre ofertas (min)'],
@@ -40,13 +41,13 @@ type TagField = Readonly<{
 const mirrorTagFields: ReadonlyArray<TagField> = [
   {
     key: 'palavras_chave',
-    label: 'Palavras-chave',
-    hint: 'Passa se o nome do produto tiver uma delas. Vazio usa a lista padrão de casa, que inclui geladeira e fogão.',
+    label: 'Palavras extras',
+    hint: 'Somam-se aos nichos marcados. Termine com ! para valer só a palavra inteira (pet! não pega peteca).',
   },
   {
     key: 'bloquear_produtos',
     label: 'Bloquear produtos',
-    hint: 'Nunca envia o que tiver estes termos. É aqui que se barra "geladeira".',
+    hint: 'Nunca envia o que tiver estes termos, mesmo dentro de um nicho marcado. É aqui que se barra "geladeira".',
   },
   {
     key: 'bloquear_termos',
@@ -90,6 +91,37 @@ function LojasDoBot({ stores, value, disabled, onChange }: Readonly<{
         <div className="store-toggles">
           {all.map((loja) => <button type="button" className="store-toggle" key={loja} aria-pressed={on(loja)} disabled={disabled} onClick={() => toggle(loja)}>{loja}</button>)}
         </div>
+      )}
+    </div>
+  )
+}
+
+function NichosDoBot({ catalog, value, extras, disabled, onChange }: Readonly<{
+  catalog: NicheCatalogItem[]
+  value: string[]
+  extras: number
+  disabled: boolean
+  onChange: (next: string[]) => void
+}>) {
+  const marcados = catalog.filter((nicho) => value.includes(nicho.id))
+  const toggle = (id: string) => onChange(value.includes(id) ? value.filter((item) => item !== id) : [...value, id])
+  return (
+    <div className="field tag-field">
+      <span>Nichos</span>
+      <div className="store-toggles">
+        {catalog.map((nicho) => <button type="button" className="store-toggle" key={nicho.id} aria-pressed={value.includes(nicho.id)} disabled={disabled} onClick={() => toggle(nicho.id)}>{nicho.nome}</button>)}
+      </div>
+      <small className={value.length === 0 && extras === 0 ? 'warning-text' : undefined}>
+        {value.length === 0 && extras === 0
+          ? 'Nenhum nicho marcado: o bot usa a lista padrão de casa e beleza, que inclui geladeira e fogão.'
+          : 'Passa se o nome do produto tiver uma palavra dos nichos marcados ou das palavras extras.'}
+      </small>
+      {marcados.length > 0 && (
+        <details className="niche-words">
+          <summary>Ver as palavras dos nichos marcados</summary>
+          {marcados.map((nicho) => <p key={nicho.id}><strong>{nicho.nome}:</strong> {nicho.palavras.join(', ')}</p>)}
+          <small>! no fim = só a palavra inteira.</small>
+        </details>
       )}
     </div>
   )
@@ -171,6 +203,7 @@ export function BotDetail() {
   const { showToast } = useToast()
   const bot = useQuery({ queryKey: ['bot', id], queryFn: () => loadBot(id), enabled: Boolean(id) })
   const niches = useQuery({ queryKey: ['niches'], queryFn: async () => { const result = await api.GET('/api/niches'); if (!result.data) throw apiFailure(result.error, result.response); return result.data } })
+  const nicheCatalog = useQuery({ queryKey: ['niche-catalog'], staleTime: Infinity, queryFn: async () => { const result = await api.GET('/api/niches/catalog'); if (!result.data) throw apiFailure(result.error, result.response); return result.data } })
   const phones = useQuery({ queryKey: ['phones'], queryFn: async () => { const result = await api.GET('/api/phones', { params: { query: { page: 1, page_size: 100 } } }); if (!result.data) throw apiFailure(result.error, result.response); return result.data.items } })
   const groups = useQuery({ queryKey: ['groups'], queryFn: async () => { const result = await api.GET('/api/groups', { params: { query: { page: 1, page_size: 200 } } }); if (!result.data) throw apiFailure(result.error, result.response); return result.data.items } })
   const accounts = useQuery({ queryKey: ['accounts'], queryFn: async () => { const result = await api.GET('/api/accounts', { params: { query: { page: 1, page_size: 200 } } }); if (!result.data) throw apiFailure(result.error, result.response); return result.data.items } })
@@ -298,6 +331,15 @@ export function BotDetail() {
     <EspelhoDoBot isAdmin={isAdmin} names={settings.mirror?.source_group_names ?? []} onChange={(source_group_names) => setSettings((current) => ({ ...current, mirror: { ...(current.mirror ?? defaultSettings.mirror!), enabled: true, source_group_names } }))} />
     <section className="panel">
       <h2>O que passa</h2>
+      {nicheCatalog.isLoading ? <Spinner label="Carregando nichos" /> : (
+        <NichosDoBot
+          catalog={nicheCatalog.data ?? []}
+          value={filters.nichos ?? []}
+          extras={(filters.palavras_chave ?? []).length}
+          disabled={!isAdmin}
+          onChange={(nichos) => updateFilter('nichos', nichos)}
+        />
+      )}
       {mirrorTagFields.map(tagInput)}
       <LojasDoBot
         stores={[...new Set((accounts.data ?? []).filter((account: Account) => accountIds.includes(account.id)).map((account: Account) => LOJA_DA_PLATAFORMA[account.platform.slug] ?? account.platform.name))]}
@@ -354,5 +396,5 @@ export function BotDetail() {
     </details>
     {isAdmin && <div className="sticky-save"><button className="button primary" disabled={save.isPending}>Salvar alterações</button></div>}
   </form>
-  return <div><div className="page-heading"><div><Link to="/bots"><ArrowLeft /> Bots</Link><h1>{bot.data.name}</h1><p><StatusBadge value={bot.data.status} /> {health.data && <span className={`health health-${health.data.status || 'unknown'}`}>{healthText(health.data.status, health.data.message)}</span>}</p></div><div className="page-actions"><Link className="button ghost" to={`/logs?bot=${bot.data.id}`}><ScrollText />Logs</Link>{canOperate && !bot.data.archived_at && <><button className="button ghost" onClick={() => act.mutate(bot.data.status === 'active' ? 'pause' : 'activate')}>{bot.data.status === 'active' ? <Pause /> : <Play />}{bot.data.status === 'active' ? 'Pausar' : 'Ativar'}</button><button className="button primary" onClick={() => act.mutate('run')}><Play />Rodar agora</button></>}{isAdmin && !bot.data.archived_at && <Menu label={`Mais ações de ${bot.data.name}`} items={[{ label: 'Duplicar', icon: <Copy />, onClick: () => act.mutate('duplicate') }, { label: 'Desativar', icon: <Power />, confirm: `Desativar ${bot.data.name}?`, actionLabel: 'Desativar', onClick: () => act.mutate('disable') }]} />}</div></div><TestBotConfig key={bot.data.id} bot={bot.data} isAdmin={isAdmin} />{form}</div>
+  return <div><div className="page-heading"><div><Link to="/bots"><ArrowLeft /> Bots</Link><h1>{bot.data.name}</h1><p><StatusBadge value={bot.data.status} /> {health.data && <span className={`health health-${health.data.status || 'unknown'}`}>{healthText(health.data.status, health.data.message)}</span>}</p></div><div className="page-actions"><Link className="button ghost" to={`/esteira?bot=${bot.data.id}`}><Workflow />Esteira</Link><Link className="button ghost" to={`/logs?bot=${bot.data.id}`}><ScrollText />Logs</Link>{canOperate && !bot.data.archived_at && <><button className="button ghost" onClick={() => act.mutate(bot.data.status === 'active' ? 'pause' : 'activate')}>{bot.data.status === 'active' ? <Pause /> : <Play />}{bot.data.status === 'active' ? 'Pausar' : 'Ativar'}</button><button className="button primary" onClick={() => act.mutate('run')}><Play />Rodar agora</button></>}{isAdmin && !bot.data.archived_at && <Menu label={`Mais ações de ${bot.data.name}`} items={[{ label: 'Duplicar', icon: <Copy />, onClick: () => act.mutate('duplicate') }, { label: 'Desativar', icon: <Power />, confirm: `Desativar ${bot.data.name}?`, actionLabel: 'Desativar', onClick: () => act.mutate('disable') }]} />}</div></div><TestBotConfig key={bot.data.id} bot={bot.data} isAdmin={isAdmin} />{form}</div>
 }

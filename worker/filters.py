@@ -252,20 +252,25 @@ def _contem_alguma(texto: str, termos: list[str]) -> str | None:
 
     Borda à esquerda sempre. Termos com 3 letras (após normalizar) também exigem
     borda à direita — evita `ar`/`top` dentro de palavra. A partir de 4 letras
-    mantém prefixo (`panela`→`panelas`, `natal`→`natalina`).
+    mantém prefixo (`panela`→`panelas`, `natal`→`natalina`). "!" no fim exige a
+    palavra inteira (`pet!` não pega `peteca`) e aceita 2 letras (`tv!`).
+    Devolve o termo sem o "!".
     """
     from core.filter_terms import TERM_MIN_LEN, sem_acento
 
     texto_lower = sem_acento(texto)
     for termo in termos:
         limpo = " ".join((termo or "").split()).strip()
+        inteira = limpo.endswith("!")
+        if inteira:
+            limpo = limpo.rstrip("!").strip()
         if not limpo:
             continue
         chave = sem_acento(limpo)
-        if len(chave) < TERM_MIN_LEN:
+        if len(chave) < (2 if inteira else TERM_MIN_LEN):
             continue
         escaped = re.escape(chave)
-        if len(chave) <= 3:
+        if inteira or len(chave) <= 3:
             padrao = rf"(?<![a-z0-9]){escaped}(?![a-z0-9])"
         else:
             padrao = rf"(?<![a-z0-9]){escaped}"
@@ -387,9 +392,18 @@ def _eh_conteudo_infantil(nome: str, filtros: dict) -> bool:
     return _contem_alguma(nome, bloqueios) is not None
 
 
-def _fora_do_foco(nome: str, filtros: dict) -> bool:
+def _fora_do_foco(nome: str, filtros: dict) -> str | None:
+    """Termo de `bloquear_produtos` (ou do bloqueio padrão) que barrou o nome."""
     termos = filtros.get("bloquear_produtos") or list(_BLOQUEIO_AUTO_PADRAO)
-    return _contem_alguma(nome, termos) is not None
+    return _contem_alguma(nome, termos)
+
+
+def termos_nicho(filtros: dict) -> list[str]:
+    """Palavras dos nichos escolhidos + palavras extras; nada escolhido = foco casa padrão."""
+    from core.nichos import termos_dos_nichos
+
+    termos = termos_dos_nichos(filtros.get("nichos")) + list(filtros.get("palavras_chave") or [])
+    return termos or list(filtros.get("termos_peca") or []) or list(_FOCO_CASA_PADRAO)
 
 
 def passa_nos_filtros(oferta: OfertaCapturada, filtros: dict) -> tuple[bool, str]:
@@ -409,8 +423,8 @@ def passa_nos_filtros(oferta: OfertaCapturada, filtros: dict) -> tuple[bool, str
             return False, f"loja '{oferta.loja}' não está na lista permitida"
         return True, ""
 
-    if _fora_do_foco(oferta.nome, filtros):
-        return False, "produto fora do foco do grupo"
+    if bloqueio := _fora_do_foco(oferta.nome, filtros):
+        return False, f"produto fora do foco do grupo (bloqueado: {bloqueio})"
 
     if filtros.get("nicho") == "auto" and not _bomba_dagua_ok_no_auto(oferta.nome):
         return False, "bomba d'água fora do automotivo"
@@ -421,12 +435,12 @@ def passa_nos_filtros(oferta: OfertaCapturada, filtros: dict) -> tuple[bool, str
     if eh_campanha:
         if filtros.get("aceitar_campanhas") is False:
             return False, "campanhas desabilitadas no config"
-        termos_nicho = (
+        termos_campanha = (
             filtros.get("palavras_chave_campanha")
             or filtros.get("termos_busca")
             or list(_NICHOS_CASA_PADRAO)
         )
-        if not _contem_alguma(oferta.nome, termos_nicho):
+        if not _contem_alguma(oferta.nome, termos_campanha):
             return False, "campanha fora do nicho do grupo"
 
     if not eh_campanha:
@@ -495,17 +509,13 @@ def passa_nos_filtros(oferta: OfertaCapturada, filtros: dict) -> tuple[bool, str
     if categorias and oferta.categoria and not _contem_alguma(oferta.categoria, categorias):
         return False, f"categoria '{oferta.categoria}' não está na lista permitida"
 
-    termos_nicho = (
-        filtros.get("palavras_chave")
-        or filtros.get("termos_peca")
-        or list(_FOCO_CASA_PADRAO)
-    )
+    termos = termos_nicho(filtros)
     dispensa_nicho_ml = (
         filtros.get("ml_categoria_dispensa_nicho", False)
         and oferta.loja.lower() == "mercado livre"
         and oferta.origem_categoria_meli
     )
-    if not dispensa_nicho_ml and termos_nicho and not _contem_alguma(oferta.nome, termos_nicho):
+    if not dispensa_nicho_ml and termos and not _contem_alguma(oferta.nome, termos):
         n = oferta.nome.lower().replace("á", "a")
         bomba_auto = (
             filtros.get("nicho") == "auto"
@@ -529,16 +539,16 @@ def passa_filtros_espelho(
     """Gate do espelho: bloqueios, lojas e nicho — sem preço/desconto/vendas.
 
     Mensagens de WhatsApp raramente trazem preço estruturado; exigir os tetos
-    do scraper descartaria quase tudo. Nicho usa palavras_chave / termos_peca
-    ou o foco casa padrão (mesmo implícito do ciclo normal).
+    do scraper descartaria quase tudo. Nicho = palavras dos nichos escolhidos
+    + palavras extras; nada escolhido cai no foco casa padrão.
 
     Bloqueios olham `oferta.nome` (mensagem inteira); o nicho olha só
     `texto_nicho` (nome do produto), senão "cozinha" numa linha qualquer
     libera uma geladeira.
     """
     alvo_nicho = texto_nicho or oferta.nome
-    if _fora_do_foco(oferta.nome, filtros):
-        return False, "produto fora do foco do grupo"
+    if bloqueio := _fora_do_foco(oferta.nome, filtros):
+        return False, f"produto fora do foco do grupo (bloqueado: {bloqueio})"
     if filtros.get("nicho") == "auto" and not _bomba_dagua_ok_no_auto(oferta.nome):
         return False, "bomba d'água fora do automotivo"
     if _eh_conteudo_infantil(oferta.nome, filtros):
@@ -548,13 +558,9 @@ def passa_filtros_espelho(
     if lojas and oferta.loja and oferta.loja.lower() not in [l.lower() for l in lojas]:
         return False, f"loja '{oferta.loja}' não está na lista permitida"
 
-    termos_nicho = (
-        filtros.get("palavras_chave")
-        or filtros.get("termos_peca")
-        or list(_FOCO_CASA_PADRAO)
-    )
-    if termos_nicho:
-        casou = _contem_alguma(alvo_nicho, termos_nicho)
+    termos = termos_nicho(filtros)
+    if termos:
+        casou = _contem_alguma(alvo_nicho, termos)
         if not casou:
             n = alvo_nicho.lower().replace("á", "a")
             bomba_auto = (

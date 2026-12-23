@@ -1,5 +1,21 @@
 # Roadmap de implementação
 
+## Nichos prontos, como no Pega Oferta — 2026-12-23
+
+Primeira fase da comparação com o Pega Oferta (ADR-050). Catálogo fixo de 16
+nichos (`core/nichos.py`, `GET /api/niches/catalog`), marcados por botão na
+ficha do bot (`filters.nichos`). "Palavras-chave" virou "Palavras extras",
+somadas aos nichos. Palavra com `!` no fim só casa a palavra inteira. Bot sem
+nicho e sem palavra continua na lista padrão de casa — nenhum bot muda sozinho;
+a tela avisa. O motivo do bloqueio diz a palavra; o `mirror_sent` diz o nicho.
+Botão "Esteira" na ficha leva a `/esteira?bot=<id>`, com o motivo de cada
+oferta pulada em português. Suíte backend rodada em Docker (Python 3.12 +
+Postgres 16): os testes novos passam; o `master` já tinha 52 testes quebrados
+(cobertura de rotas e tabelas do V3, `core` importando `worker`, webhook do
+espelho, entre outros), iguais antes e depois desta mudança.
+**Próximas fases:** leitura de preço com frete/cashback e desconto mínimo e
+faixa de preço valendo no espelho; nicho por grupo de origem; nota mínima.
+
 ## Ficha do bot repaginada — 2026-12-22
 
 Engrenagem na lista de bots. Grupos de destino, contas de afiliado e grupos de

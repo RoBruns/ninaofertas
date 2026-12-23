@@ -19,3 +19,11 @@ class NicheResponse(BaseModel):
     id: int
     slug: str
     name: str
+
+
+class NicheCatalogItem(BaseModel):
+    """Nicho pronto que o bot marca na tela; "!" no fim = só a palavra inteira."""
+
+    id: str
+    nome: str
+    palavras: list[str]

@@ -28,7 +28,7 @@ export const defaultSettings: BotSettings = {
   schema_version: 1,
   filters: {
     preco_minimo: 20, preco_maximo: 5000, desconto_minimo: 15,
-    lojas: [], categorias_meli: [], termos_busca: [], palavras_chave: [],
+    lojas: [], categorias_meli: [], termos_busca: [], nichos: [], palavras_chave: [],
     bloquear_produtos: [], bloquear_termos: [], excecoes_bloqueio: [],
     origem_produtos: 'novidades', min_vendas: 100, comissao_minima_reais: 0, prioridade_loja: 'alternar',
     publico_alvo: '', classificador_publico: 'jev', relevancia_minima: 0.6,

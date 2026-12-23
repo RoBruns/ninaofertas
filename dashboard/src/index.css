@@ -341,7 +341,13 @@ select, .field select, .filter-field select, .inline-form select {
 .store-toggle::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
 .store-toggle[aria-pressed="true"] { border-color: var(--green-ink); color: var(--green-ink); background: var(--green-soft); }
 .store-toggle[aria-pressed="true"]::before { background: var(--green-ink); }
-.store-toggle:disabled { cursor: default; opacity: .7; }.selection-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.store-toggle:disabled { cursor: default; opacity: .7; }
+.warning-text { color: var(--amber); font-weight: 600; }
+.niche-words { margin-top: .5rem; font-size: .86rem; color: var(--muted); }
+.niche-words summary { cursor: pointer; color: var(--text); font-weight: 600; }
+.niche-words p { margin: .4rem 0; line-height: 1.45; }
+.niche-words strong { color: var(--text); }
+.selection-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .selection-columns fieldset { display: grid; align-content: start; gap: .7rem; margin: 0; padding: .9rem 1rem 1rem; border: 1px solid var(--line); border-radius: 10px; }
 .selection-columns legend { padding: 0 .35rem; font-weight: 650; }
 .role-picker { display: grid; gap: .6rem; margin: 0; padding: 0; border: 0; }

@@ -21,6 +21,7 @@ FILTER_KEYS = {
     "categorias",
     "categorias_meli",
     "termos_busca",
+    "nichos",
     "palavras_chave",
     "produtos_especificos",
     "bloquear_produtos",
@@ -76,6 +77,8 @@ class Filters(BaseModel):
     lojas: list[str] = Field(default_factory=list)
     categorias_meli: list[str] = Field(default_factory=list)
     termos_busca: list[str] = Field(default_factory=list)
+    # Ids de core.nichos.NICHOS. Somam-se às palavras_chave (palavras extras).
+    nichos: list[str] = Field(default_factory=list)
     palavras_chave: list[str] = Field(default_factory=list)
     bloquear_produtos: list[str] = Field(default_factory=list)
     bloquear_termos: list[str] = Field(default_factory=list)
@@ -112,6 +115,20 @@ class Filters(BaseModel):
         if not isinstance(value, list):
             raise TypeError("lista de termos esperada")
         return dedupe_termos([str(item) for item in value])
+
+    @field_validator("nichos", mode="before")
+    @classmethod
+    def _valida_nichos(cls, value: object) -> list[str]:
+        from core.nichos import NICHOS_POR_ID
+
+        if value is None:
+            return []
+        if not isinstance(value, list):
+            raise TypeError("lista de nichos esperada")
+        desconhecidos = [str(item) for item in value if str(item) not in NICHOS_POR_ID]
+        if desconhecidos:
+            raise ValueError(f"nicho desconhecido: {', '.join(desconhecidos)}")
+        return list(dict.fromkeys(str(item) for item in value))
 
     @field_validator("lojas", "categorias_meli", mode="before")
     @classmethod

@@ -957,3 +957,31 @@ sincronizado com o papel durante a transição.
 **Alternativas:** manter a Nina 1 e só subir o teto — não separa leitura de
 envio, que é o que protege o número; teto anti-ban por telefone — dobraria o
 volume da conta com dois números de envio (recusado pelo dono).
+
+## ADR-050 — Nicho por catálogo pronto, como no Pega Oferta
+**Data:** 2026-12-23 · **Status:** aceita · **Decisor:** dono
+
+O nicho era uma lista de palavras digitada por bot; vazia, caía numa lista
+padrão escondida de casa e beleza (com geladeira). O dono tirava "geladeira"
+das palavras e ela continuava passando, sem entender de onde vinha. O Pega
+Oferta resolve isso com nichos prontos marcados por botão.
+
+Decisão:
+- Catálogo fixo em `core/nichos.py` (16 nichos, baseado no do Pega Oferta, com
+  "Decoração & Natal" vindo da lista padrão do Nina). Igual para todas as
+  contas; muda por código, com teste.
+- `filters.nichos` guarda os ids marcados; id desconhecido → 422. O nicho
+  passa se o nome do produto tiver uma palavra dos nichos marcados **ou** de
+  `palavras_chave`, que vira "Palavras extras" na tela.
+- Palavra terminada em `!` só casa a palavra inteira e aceita 2 letras
+  (`tv!`, `pet!` não pega "peteca"). Vale no catálogo e no que o dono digitar.
+- Nada marcado e nenhuma palavra extra mantém a lista padrão — nenhum bot em
+  produção muda de comportamento com o deploy. A tela avisa quando é o caso.
+- `bloquear_produtos` continua vencendo o nicho; o motivo do descarte passa a
+  dizer a palavra que bloqueou.
+- Freio anti-ban inalterado.
+
+**Alternativas:** guardar o catálogo no banco por conta — editável, mas cada
+conta divergiria e a tabela `niches` atual não tem palavras; trocar a lista
+padrão por "tudo passa" quando nada está marcado (como o "Todos" do Pega) —
+mudaria o envio de bots existentes sem o dono pedir.

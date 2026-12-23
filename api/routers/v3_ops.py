@@ -214,12 +214,15 @@ def list_mirror_inbox(
     user: Annotated[User, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_db)],
     status: str | None = None,
+    bot_id: UUID | None = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 40,
 ) -> PaginatedResponse[MirrorInboxItem]:
     stmt = select(MirrorInbox).where(MirrorInbox.owner_id == user.tenant_id)
     if status:
         stmt = stmt.where(MirrorInbox.status == status)
+    if bot_id:
+        stmt = stmt.where(MirrorInbox.bot_id == bot_id)
     total = session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     rows = session.scalars(
         stmt.order_by(MirrorInbox.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
